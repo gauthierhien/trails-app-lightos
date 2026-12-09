@@ -9,8 +9,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/** Folder (under files/shared) where the Tool Manager drops the user's .gpx files. */
-const val TRACKS_DIR = "trails/tracks"
+/** Folder (under files/shared) where the Tool Manager drops the user's .gpx files. One segment only: the Tool Manager rejects paths with a slash. */
+const val TRACKS_DIR = "tracks"
 
 @EntryPoint
 object TrailsEntryPoint : LightEntryPoint {

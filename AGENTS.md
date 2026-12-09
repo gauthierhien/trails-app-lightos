@@ -32,7 +32,7 @@ Shut the emulator down when done (`adb emu kill`).
 
 ## Data
 
-- `files/shared/trails/tracks/`: the user's .gpx files, uploaded through the Tool Manager (backed up).
+- `files/shared/tracks/`: the user's .gpx files, uploaded through the Tool Manager (backed up). A Tool Manager `path` must be one segment: `trails/tracks` fails with "invalid path".
 - `files/shared/trails/index.json`: track list with stats and map state, through `LightFileShare`.
 - `filesDir/tiles/`: offline map corridor (OpenFreeMap vector tiles, AWS Terrain Tiles), downloaded once on Wi-Fi, not backed up.
 
