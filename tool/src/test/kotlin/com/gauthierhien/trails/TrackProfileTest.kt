@@ -2,6 +2,7 @@ package com.gauthierhien.trails
 
 import com.gauthierhien.trails.gpx.GpxDocument
 import com.gauthierhien.trails.gpx.GpxPoint
+import com.gauthierhien.trails.track.Activity
 import com.gauthierhien.trails.track.Geo
 import com.gauthierhien.trails.track.TrackProfile
 import java.io.ByteArrayInputStream
@@ -26,15 +27,42 @@ class TrackProfileTest {
     }
 
     @Test
-    fun climbIgnoresNoiseBelowThreshold() {
-        val noisy = line(100.0, 101.0, 100.0, 101.5, 100.5, 101.0, 100.0)
-        assertEquals(0f, TrackProfile.from(noisy).gainM)
+    fun climbIgnoresGpsNoise() {
+        // Flat ground recorded every ~11 m with ±1.5 m of jitter: no climb.
+        val jitter = List(200) { 100.0 + if (it % 2 == 0) 1.5 else -1.5 }
+        assertEquals(0f, TrackProfile.from(line(*jitter.toTypedArray(), stepDeg = 0.0001)).gainM)
 
-        val climb = line(100.0, 104.0, 103.0, 110.0, 120.0, 115.0, 130.0)
-        val p = TrackProfile.from(climb)
-        // 100 -> 104 -> 110 -> 120, down to 115 (counted as descent), then 130
-        assertEquals(35f, p.gainM)
-        assertEquals(5f, p.lossM)
+        // A steady 200 m climb over ~2.2 km, with the same jitter, keeps its real gain.
+        val climb = List(200) { 100.0 + it + if (it % 2 == 0) 1.5 else -1.5 }
+        val p = TrackProfile.from(line(*climb.toTypedArray(), stepDeg = 0.0001))
+        assertEquals(199.0, p.gainM.toDouble(), 10.0)
+        assertEquals(0.0, p.lossM.toDouble(), 2.0)
+    }
+
+    @Test
+    fun zeroElevationEverywhereMeansNone() {
+        assertFalse(TrackProfile.from(line(0.0, 0.0, 0.0)).hasElevation)
+    }
+
+    @Test
+    fun durationFromFileTimesOtherwiseStandardPace() {
+        val t0 = 1_800_000_000_000L
+        val timed = GpxDocument(
+            "t",
+            listOf(List(3) { GpxPoint(45.0 + it * 0.01, 6.0, 100.0, t0 + it * 1_800_000L) }),
+            emptyList(),
+        )
+        val p = TrackProfile.from(timed)
+        assertTrue(p.timeFromFile)
+        assertEquals(3_600.0, p.durationS, 1.0)
+        // Walked backwards, the file's times no longer apply: standard pace.
+        assertEquals(Activity.Walk.estimateS(p.distanceM.toDouble(), 0.0, 0.0), p.remainingTimeS(p.size - 1, true), 1.0)
+
+        // DIN 33466: 12 km flat at 4 km/h = 3 h; 600 m up = 2 h -> 3 h + 2 h / 2 = 4 h.
+        assertEquals(4 * 3_600.0, Activity.Walk.estimateS(12_000.0, 600.0, 0.0), 1.0)
+        assertEquals(Activity.RoadBike, Activity.fromGpxType("racebike"))
+        assertEquals(Activity.Walk, Activity.fromGpxType("hike"))
+        assertEquals(Activity.Walk, Activity.fromGpxType(null))
     }
 
     @Test

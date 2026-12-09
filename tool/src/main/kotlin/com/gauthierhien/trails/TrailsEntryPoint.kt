@@ -27,8 +27,8 @@ object TrailsEntryPoint : LightEntryPoint {
                     FileBrowserSpec(
                         label = "Tracks",
                         path = TRACKS_DIR,
-                        headerText = "Upload .gpx files. Trails lists them and, on Wi-Fi, " +
-                            "downloads the map around each track once for offline use.",
+                        headerText = "Upload .gpx files. Trails lists them, and you can " +
+                            "download the map around each track for offline use.",
                     ),
                     canBeBackedUp = true,
                 ),

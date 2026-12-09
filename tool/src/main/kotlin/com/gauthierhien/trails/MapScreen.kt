@@ -70,7 +70,7 @@ class MapScreen(sealedActivity: SealedLightActivity, private val trackId: String
             }
             if (entry != null) {
                 LightText(
-                    Format.summary(entry.distanceM, entry.gainM, entry.hasElevation),
+                    Format.summary(entry.distanceM, entry.gainM, entry.hasElevation, entry.durationS),
                     LightTextVariant.Copy,
                     align = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth().padding(vertical = 1f.gridUnitsAsDp()),

@@ -1,6 +1,6 @@
 package com.gauthierhien.trails.gpx
 
-data class GpxPoint(val lat: Double, val lon: Double, val ele: Double?)
+data class GpxPoint(val lat: Double, val lon: Double, val ele: Double?, val timeMs: Long? = null)
 
 data class GpxWaypoint(val lat: Double, val lon: Double, val ele: Double?, val name: String?)
 
@@ -12,6 +12,8 @@ data class GpxDocument(
     val name: String?,
     val segments: List<List<GpxPoint>>,
     val waypoints: List<GpxWaypoint>,
+    /** The track's `<type>` as written by the app that made it ("hike", "racebike", "cycling"…). */
+    val activity: String? = null,
 ) {
     val points: List<GpxPoint> get() = segments.flatten()
 }
@@ -39,11 +41,13 @@ object GpxParser {
         private var metadataName: String? = null
         private var trackName: String? = null
         private var routeName: String? = null
+        private var activity: String? = null
 
         private var pointKind: String? = null
         private var lat = Double.NaN
         private var lon = Double.NaN
         private var ele: Double? = null
+        private var timeMs: Long? = null
         private var pointName: String? = null
         private var text: StringBuilder? = null
 
@@ -59,9 +63,12 @@ object GpxParser {
                     lat = attributes["lat"]?.trim()?.toDoubleOrNull() ?: Double.NaN
                     lon = attributes["lon"]?.trim()?.toDoubleOrNull() ?: Double.NaN
                     ele = null
+                    timeMs = null
                     pointName = null
                 }
-                "ele", "name" -> if (pointKind != null || parent in NAMED_PARENTS) text = StringBuilder()
+                "ele", "time" -> if (pointKind != null) text = StringBuilder()
+                "name" -> if (pointKind != null || parent in NAMED_PARENTS) text = StringBuilder()
+                "type" -> if (parent == "trk" || parent == "rte") text = StringBuilder()
             }
             if (name == "trkpt" && trackSegments.isEmpty()) trackSegments.add(ArrayList()) // trkpt outside trkseg
         }
@@ -78,6 +85,14 @@ object GpxParser {
                     if (pointKind != null) ele = text?.toString()?.trim()?.toDoubleOrNull()
                     text = null
                 }
+                "time" -> {
+                    if (pointKind != null) timeMs = text?.toString()?.trim()?.let(::parseTime)
+                    text = null
+                }
+                "type" -> {
+                    activity = activity ?: text?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+                    text = null
+                }
                 "name" -> {
                     val value = text?.toString()?.trim()?.takeIf { it.isNotEmpty() }
                     when {
@@ -91,8 +106,8 @@ object GpxParser {
                 "trkpt", "rtept", "wpt" -> {
                     if (pointKind == name && isValid(lat, lon)) {
                         when (name) {
-                            "trkpt" -> trackSegments.last() += GpxPoint(lat, lon, ele)
-                            "rtept" -> routeSegments.lastOrNull()?.add(GpxPoint(lat, lon, ele))
+                            "trkpt" -> trackSegments.last() += GpxPoint(lat, lon, ele, timeMs)
+                            "rtept" -> routeSegments.lastOrNull()?.add(GpxPoint(lat, lon, ele, timeMs))
                             "wpt" -> waypoints += GpxWaypoint(lat, lon, ele, pointName)
                         }
                     }
@@ -107,7 +122,7 @@ object GpxParser {
             val segments = tracks.ifEmpty { routeSegments.filter { it.isNotEmpty() } }
             if (segments.sumOf { it.size } < 2) throw GpxException("No track in this file")
             val name = if (tracks.isNotEmpty()) trackName ?: metadataName else routeName ?: metadataName
-            return GpxDocument(name, segments, waypoints)
+            return GpxDocument(name, segments, waypoints, activity)
         }
 
         private fun isValid(lat: Double, lon: Double) =
@@ -115,6 +130,11 @@ object GpxParser {
     }
 
     private val NAMED_PARENTS = setOf("metadata", "trk", "rte")
+
+    /** ISO 8601 time ("2026-06-13T17:51:09.802Z", with or without fraction or offset), or null. */
+    fun parseTime(text: String): Long? =
+        runCatching { java.time.OffsetDateTime.parse(text).toInstant().toEpochMilli() }.getOrNull()
+            ?: runCatching { java.time.LocalDateTime.parse(text.removeSuffix("Z")).toInstant(java.time.ZoneOffset.UTC).toEpochMilli() }.getOrNull()
 }
 
 /** Minimal streaming XML scanner: elements, attributes, text, CDATA, entities. */

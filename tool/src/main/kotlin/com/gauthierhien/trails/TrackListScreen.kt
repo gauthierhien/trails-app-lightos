@@ -101,7 +101,7 @@ class TrackListScreen(sealedActivity: SealedLightActivity) :
                 overflow = TextOverflow.Ellipsis,
             )
             LightText(
-                track.error ?: Format.summary(track.distanceM, track.gainM, track.hasElevation),
+                track.error ?: Format.summary(track.distanceM, track.gainM, track.hasElevation, track.durationS),
                 LightTextVariant.Fine,
                 lighten = true,
                 maxLines = 1,

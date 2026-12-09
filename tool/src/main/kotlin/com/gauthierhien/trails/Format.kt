@@ -14,6 +14,17 @@ object Format {
     /** "1,250 m" */
     fun elevation(metres: Double): String = String.format(Locale.US, "%,d m", metres.roundToInt())
 
-    fun summary(distanceM: Double, gainM: Double, hasElevation: Boolean): String =
-        if (hasElevation) "${distance(distanceM)} · ${elevation(gainM)} D+" else distance(distanceM)
+    /** "45 min", "1h05", "9h11" */
+    fun duration(seconds: Double): String {
+        val minutes = (seconds / 60).roundToInt()
+        return if (minutes < 60) "$minutes min" else String.format(Locale.US, "%dh%02d", minutes / 60, minutes % 60)
+    }
+
+    /** "34.9 km · 1,319 m D+ · 9h11" */
+    fun summary(distanceM: Double, gainM: Double, hasElevation: Boolean, durationS: Double? = null): String =
+        listOfNotNull(
+            distance(distanceM),
+            if (hasElevation) "${elevation(gainM)} D+" else null,
+            durationS?.takeIf { it > 0 }?.let(::duration),
+        ).joinToString(" · ")
 }

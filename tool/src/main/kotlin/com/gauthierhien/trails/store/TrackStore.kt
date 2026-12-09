@@ -29,6 +29,9 @@ data class TrackEntry(
     val lossM: Double = 0.0,
     val hasElevation: Boolean = false,
     val waypointCount: Int = 0,
+    /** Estimated time: the file's own times when it has them, otherwise the standard pace. */
+    val durationS: Double = 0.0,
+    val timeFromFile: Boolean = false,
     /** Set when the file can't be used; the entry is then listed but can't be opened. */
     val error: String? = null,
 )
@@ -43,7 +46,7 @@ class TrackStore private constructor(
     private val cacheDir: File,
 ) {
     @Serializable
-    private data class Index(val version: Int = 1, val tracks: List<TrackEntry> = emptyList())
+    private data class Index(val version: Int = INDEX_VERSION, val tracks: List<TrackEntry> = emptyList())
 
     private val json = Json { ignoreUnknownKeys = true; prettyPrint = false }
     private val mutex = Mutex()
@@ -113,6 +116,8 @@ class TrackStore private constructor(
                 lossM = profile.lossM.toDouble(),
                 hasElevation = profile.hasElevation,
                 waypointCount = profile.waypoints.size,
+                durationS = profile.durationS,
+                timeFromFile = profile.timeFromFile,
             )
         } catch (e: GpxException) {
             TrackEntry(file, modifiedMs, id, fallbackName, error = e.message)
@@ -138,7 +143,9 @@ class TrackStore private constructor(
 
     private fun loadIndex(): List<TrackEntry> =
         runCatching {
-            fileShare.read(INDEX) { json.decodeFromString<Index>(it.readText()) }?.tracks
+            // An index from an older version lacks stats: drop it, the next scan rebuilds it.
+            fileShare.read(INDEX) { json.decodeFromString<Index>(it.readText()) }
+                ?.takeIf { it.version == INDEX_VERSION }?.tracks
         }.getOrNull().orEmpty()
 
     private fun saveIndex(tracks: List<TrackEntry>) {
@@ -149,6 +156,7 @@ class TrackStore private constructor(
 
     companion object {
         private const val INDEX = "trails/index.json"
+        private const val INDEX_VERSION = 2
 
         @Volatile private var instance: TrackStore? = null
 
