@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -25,6 +26,7 @@ import com.gauthierhien.trails.track.TrackProfile
 import com.thelightphone.sdk.SealedLightActivity
 import com.thelightphone.sdk.SimpleLightScreen
 import com.thelightphone.sdk.ui.LightBarButton
+import com.thelightphone.sdk.ui.LightBottomBar
 import com.thelightphone.sdk.ui.LightIcons
 import com.thelightphone.sdk.ui.LightText
 import com.thelightphone.sdk.ui.LightTextVariant
@@ -42,6 +44,11 @@ class MapScreen(sealedActivity: SealedLightActivity, private val trackId: String
     SimpleLightScreen<Unit>(sealedActivity) {
 
     private val store by lazy { TrackStore.get(lightContext.fileShare, lightContext.filesDir) }
+    private val shown = mutableIntStateOf(0)
+
+    override fun willShow() {
+        shown.intValue++
+    }
 
     @Composable
     override fun Content() {
@@ -51,6 +58,10 @@ class MapScreen(sealedActivity: SealedLightActivity, private val trackId: String
         LaunchedEffect(trackId, tracks) {
             val ids = if (trackId != null) listOf(trackId) else tracks.filter { it.error == null }.map { it.id }
             profiles = ids.mapNotNull { store.profile(it) }
+        }
+        var mapReady by remember { mutableStateOf(false) }
+        LaunchedEffect(trackId, shown.intValue) {
+            mapReady = trackId != null && MapDownloads.coverage(store, lightContext.filesDir, trackId)?.complete == true
         }
         // The track was deleted (here or from the Tool Manager) while this screen was open.
         LaunchedEffect(entry, trackId) { if (trackId != null && entry == null && tracks.isNotEmpty()) goBack() }
@@ -74,6 +85,14 @@ class MapScreen(sealedActivity: SealedLightActivity, private val trackId: String
                     LightTextVariant.Copy,
                     align = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth().padding(vertical = 1f.gridUnitsAsDp()),
+                )
+                LightBottomBar(
+                    listOf(
+                        LightBarButton.LightIcon(
+                            if (mapReady) LightIcons.DOWNLOADED_ARROW else LightIcons.DOWNLOAD_ARROW,
+                            onClick = { navigateTo({ DownloadScreen(it, entry.id) }) },
+                        ),
+                    ),
                 )
             }
         }

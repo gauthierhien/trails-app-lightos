@@ -5,7 +5,11 @@ import com.gauthierhien.trails.gpx.GpxException
 import com.gauthierhien.trails.gpx.GpxParser
 import com.gauthierhien.trails.track.TrackProfile
 import com.thelightphone.sdk.LightFileShare
+import com.gauthierhien.trails.MapDownloads
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -54,6 +58,7 @@ class TrackStore private constructor(
 
     private val json = Json { ignoreUnknownKeys = true; prettyPrint = false; encodeDefaults = true }
     private val mutex = Mutex()
+    private val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val _tracks = MutableStateFlow(loadIndex())
     val tracks: StateFlow<List<TrackEntry>> = _tracks.asStateFlow()
 
@@ -77,8 +82,11 @@ class TrackStore private constructor(
 
                 val liveIds = next.mapTo(HashSet()) { it.id }
                 cacheDir.listFiles()?.forEach { if (it.nameWithoutExtension !in liveIds) it.delete() }
+                val removed = _tracks.value.any { it.id !in liveIds }
                 if (next != _tracks.value) saveIndex(next)
                 _tracks.value = next
+                // Tiles only the removed tracks used go too; in the background, as it waits for any download.
+                if (removed) background.launch { MapDownloads.prune(this@TrackStore, cacheDir.parentFile!!) }
             } finally {
                 _scanning.value = false
             }
