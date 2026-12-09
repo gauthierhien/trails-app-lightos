@@ -32,6 +32,10 @@ object TrailsEntryPoint : LightEntryPoint {
                     ),
                     canBeBackedUp = true,
                 ),
+                ClientLeafNode(
+                    FileBrowserSpec(label = "Spikes", path = com.gauthierhien.trails.spikes.SPIKES_DIR, headerText = "GAU-558 logs."),
+                    canBeBackedUp = false,
+                ),
             ),
         )
 

@@ -77,6 +77,9 @@ class TrackListScreen(sealedActivity: SealedLightActivity) :
                         LightBarButton.LightIcon(LightIcons.MAP, onClick = {
                             navigateTo({ MapScreen(it, trackId = null) })
                         }),
+                        LightBarButton.Text("Spikes", onClick = {
+                            navigateTo({ com.gauthierhien.trails.spikes.SpikesScreen(it) })
+                        }),
                     ),
                 )
             }
