@@ -46,9 +46,13 @@ class TrackStore private constructor(
     private val cacheDir: File,
 ) {
     @Serializable
-    private data class Index(val version: Int = INDEX_VERSION, val tracks: List<TrackEntry> = emptyList())
+    private data class Index(
+        // No default equal to INDEX_VERSION: defaults aren't written, so an old index would read as current.
+        val version: Int = 0,
+        val tracks: List<TrackEntry> = emptyList(),
+    )
 
-    private val json = Json { ignoreUnknownKeys = true; prettyPrint = false }
+    private val json = Json { ignoreUnknownKeys = true; prettyPrint = false; encodeDefaults = true }
     private val mutex = Mutex()
     private val _tracks = MutableStateFlow(loadIndex())
     val tracks: StateFlow<List<TrackEntry>> = _tracks.asStateFlow()
@@ -150,7 +154,7 @@ class TrackStore private constructor(
 
     private fun saveIndex(tracks: List<TrackEntry>) {
         fileShare.writeStream(INDEX) { out ->
-            out.write(json.encodeToString(Index.serializer(), Index(tracks = tracks)).toByteArray())
+            out.write(json.encodeToString(Index.serializer(), Index(INDEX_VERSION, tracks)).toByteArray())
         }
     }
 
