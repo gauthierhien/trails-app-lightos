@@ -1,0 +1,177 @@
+package com.gauthierhien.trails.store
+
+import com.gauthierhien.trails.TRACKS_DIR
+import com.gauthierhien.trails.gpx.GpxException
+import com.gauthierhien.trails.gpx.GpxParser
+import com.gauthierhien.trails.track.TrackProfile
+import com.thelightphone.sdk.LightFileShare
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import java.io.File
+import java.security.MessageDigest
+
+@Serializable
+data class TrackEntry(
+    /** File name inside [TRACKS_DIR]. */
+    val file: String,
+    val modifiedMs: Long,
+    val id: String,
+    val name: String,
+    val distanceM: Double = 0.0,
+    val gainM: Double = 0.0,
+    val lossM: Double = 0.0,
+    val hasElevation: Boolean = false,
+    val waypointCount: Int = 0,
+    /** Estimated time: the file's own times when it has them, otherwise the standard pace. */
+    val durationS: Double = 0.0,
+    val timeFromFile: Boolean = false,
+    /** Set when the file can't be used; the entry is then listed but can't be opened. */
+    val error: String? = null,
+)
+
+/**
+ * The tracks the user uploaded through the Tool Manager. The .gpx files are the source of truth;
+ * the index (stats, names) and the simplified profiles are caches rebuilt from them, so deleting
+ * a file in the Tool Manager removes the track at the next scan.
+ */
+class TrackStore private constructor(
+    private val fileShare: LightFileShare,
+    private val cacheDir: File,
+) {
+    @Serializable
+    private data class Index(
+        // No default equal to INDEX_VERSION: defaults aren't written, so an old index would read as current.
+        val version: Int = 0,
+        val tracks: List<TrackEntry> = emptyList(),
+    )
+
+    private val json = Json { ignoreUnknownKeys = true; prettyPrint = false; encodeDefaults = true }
+    private val mutex = Mutex()
+    private val _tracks = MutableStateFlow(loadIndex())
+    val tracks: StateFlow<List<TrackEntry>> = _tracks.asStateFlow()
+
+    private val _scanning = MutableStateFlow(false)
+    val scanning: StateFlow<Boolean> = _scanning.asStateFlow()
+
+    fun find(id: String): TrackEntry? = _tracks.value.firstOrNull { it.id == id }
+
+    /** Brings the index in line with the files: parses new or changed ones, drops removed ones. */
+    suspend fun scan() = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            _scanning.value = true
+            try {
+                val files = fileShare.list(TRACKS_DIR)
+                    .filter { it.isFile && !it.name.startsWith(".") }
+                val known = _tracks.value.associateBy { it.file }
+                val next = files.map { f ->
+                    val modified = f.lastModified.toEpochMilliseconds()
+                    known[f.name]?.takeIf { it.modifiedMs == modified } ?: import(f.name, modified)
+                }.sortedWith(compareBy<TrackEntry> { it.error != null }.thenByDescending { it.modifiedMs }.thenBy { it.name.lowercase() })
+
+                val liveIds = next.mapTo(HashSet()) { it.id }
+                cacheDir.listFiles()?.forEach { if (it.nameWithoutExtension !in liveIds) it.delete() }
+                if (next != _tracks.value) saveIndex(next)
+                _tracks.value = next
+            } finally {
+                _scanning.value = false
+            }
+        }
+    }
+
+    /** Deletes the .gpx file (also from the Tool Manager) and its caches. */
+    suspend fun delete(id: String) {
+        val entry = find(id) ?: return
+        withContext(Dispatchers.IO) { fileShare.delete("$TRACKS_DIR/${entry.file}") }
+        scan()
+    }
+
+    /** The simplified track, from the cache, rebuilt from the .gpx if the cache is missing. */
+    suspend fun profile(id: String): TrackProfile? = withContext(Dispatchers.IO) {
+        val entry = find(id) ?: return@withContext null
+        cacheFile(id).takeIf { it.exists() }?.inputStream()?.use { TrackProfile.read(it) }
+            ?: runCatching { parseProfile(entry.file) }.getOrNull()?.also { writeCache(id, it) }
+    }
+
+    private fun import(file: String, modifiedMs: Long): TrackEntry {
+        val id = idFor(file, modifiedMs)
+        val fallbackName = file.substringBeforeLast('.').replace('_', ' ').trim().ifEmpty { file }
+        if (!file.endsWith(".gpx", ignoreCase = true)) {
+            return TrackEntry(file, modifiedMs, id, fallbackName, error = "Not a .gpx file")
+        }
+        return try {
+            val doc = fileShare.readStream("$TRACKS_DIR/$file") { it.reader().readText() }
+                ?.let(GpxParser::parse) ?: throw GpxException("Can't read this file")
+            val profile = TrackProfile.from(doc)
+            writeCache(id, profile)
+            TrackEntry(
+                file = file,
+                modifiedMs = modifiedMs,
+                id = id,
+                name = doc.name ?: fallbackName,
+                distanceM = profile.distanceM.toDouble(),
+                gainM = profile.gainM.toDouble(),
+                lossM = profile.lossM.toDouble(),
+                hasElevation = profile.hasElevation,
+                waypointCount = profile.waypoints.size,
+                durationS = profile.durationS,
+                timeFromFile = profile.timeFromFile,
+            )
+        } catch (e: GpxException) {
+            TrackEntry(file, modifiedMs, id, fallbackName, error = e.message)
+        } catch (e: OutOfMemoryError) {
+            TrackEntry(file, modifiedMs, id, fallbackName, error = "File too large")
+        } catch (e: Exception) {
+            TrackEntry(file, modifiedMs, id, fallbackName, error = "Can't read this file")
+        }
+    }
+
+    private fun parseProfile(file: String): TrackProfile? =
+        fileShare.readStream("$TRACKS_DIR/$file") { it.reader().readText() }
+            ?.let(GpxParser::parse)?.let(TrackProfile::from)
+
+    private fun cacheFile(id: String) = File(cacheDir, "$id.trk")
+
+    private fun writeCache(id: String, profile: TrackProfile) {
+        cacheDir.mkdirs()
+        val tmp = File(cacheDir, "$id.tmp")
+        tmp.outputStream().use { profile.write(it) }
+        tmp.renameTo(cacheFile(id))
+    }
+
+    private fun loadIndex(): List<TrackEntry> =
+        runCatching {
+            // An index from an older version lacks stats: drop it, the next scan rebuilds it.
+            fileShare.read(INDEX) { json.decodeFromString<Index>(it.readText()) }
+                ?.takeIf { it.version == INDEX_VERSION }?.tracks
+        }.getOrNull().orEmpty()
+
+    private fun saveIndex(tracks: List<TrackEntry>) {
+        fileShare.writeStream(INDEX) { out ->
+            out.write(json.encodeToString(Index.serializer(), Index(INDEX_VERSION, tracks)).toByteArray())
+        }
+    }
+
+    companion object {
+        private const val INDEX = "trails/index.json"
+        private const val INDEX_VERSION = 2
+
+        @Volatile private var instance: TrackStore? = null
+
+        fun get(fileShare: LightFileShare, filesDir: File): TrackStore =
+            instance ?: synchronized(this) {
+                instance ?: TrackStore(fileShare, File(filesDir, "tracks-cache")).also { instance = it }
+            }
+
+        fun idFor(file: String, modifiedMs: Long): String {
+            val digest = MessageDigest.getInstance("SHA-1").digest("$file:$modifiedMs".toByteArray())
+            return digest.take(6).joinToString("") { "%02x".format(it) }
+        }
+    }
+}
