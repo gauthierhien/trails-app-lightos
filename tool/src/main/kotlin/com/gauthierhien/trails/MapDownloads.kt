@@ -66,11 +66,17 @@ object MapDownloads {
     }
 
     fun start(context: SealedLightContext, trackId: String) {
+        stoppedByUser = false
         _state.value = State.Running(trackId, null)
-        if (!LightWork.enqueue(context, JOB, mapOf(INPUT_TRACK to trackId))) _state.value = State.Idle
+        if (!LightWork.enqueue(context, JOB, mapOf(INPUT_TRACK to trackId))) {
+            _state.value = State.Finished(trackId, DownloadOutcome.Failed("Download job not registered", 0.0))
+        }
     }
 
+    @Volatile private var stoppedByUser = false
+
     fun stop(context: SealedLightContext) {
+        stoppedByUser = true
         LightWork.cancel(context, JOB)
         _state.value = State.Idle
     }
@@ -96,13 +102,19 @@ object MapDownloads {
 
     internal suspend fun runJob(context: SealedLightContext, trackId: String): LightJobResult {
         val store = TrackStore.get(context.fileShare, context.filesDir)
-        val profile = store.profile(trackId)
-            ?: return LightJobResult.Error("Track not found").also { _state.value = State.Idle }
         _state.value = State.Running(trackId, null)
         try {
+            val profile = store.profile(trackId) ?: throw IllegalStateException("Track not found")
             val outcome = CorridorDownloader(storage(context.filesDir), HttpTileFetcher())
                 .run(plan(trackId, profile)) { _state.value = State.Running(trackId, it) }
             _state.value = State.Finished(trackId, outcome)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            if (!stoppedByUser) _state.value = State.Finished(trackId, DownloadOutcome.Failed("Stopped by the system ($e)", 0.0))
+            throw e
+        } catch (e: Throwable) {
+            // Shown on the Download screen: the job has no other way to tell the user.
+            _state.value = State.Finished(trackId, DownloadOutcome.Failed(e.toString(), 0.0))
+            return LightJobResult.Error(e.toString())
         } finally {
             if ((_state.value as? State.Running)?.trackId == trackId) _state.value = State.Idle
         }
@@ -111,7 +123,11 @@ object MapDownloads {
 
     private const val INPUT_TRACK = "track"
 
-    internal fun trackIdOf(input: Map<String, String>) = input[INPUT_TRACK]
+    /**
+     * Light SDK 0.4.2 hands job input over as "key=value" (`Data.toStringMap` stringifies the
+     * map entry, not its value), so strip the prefix; this still works once that's fixed.
+     */
+    internal fun trackIdOf(input: Map<String, String>) = input[INPUT_TRACK]?.removePrefix("$INPUT_TRACK=")
 }
 
 @LightJob(MapDownloads.JOB)

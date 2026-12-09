@@ -40,7 +40,7 @@ object Format {
     fun failure(reason: String): String = when {
         reason.startsWith("HTTP 429") -> "the map server is busy. Try again later."
         reason.startsWith("HTTP") -> "the map server answered $reason."
-        "Exception" in reason -> "the connection dropped."
+        reason.startsWith("java.net.") || reason.startsWith("java.io.") || reason.startsWith("javax.net.") -> "the connection dropped ($reason)."
         else -> reason.replaceFirstChar { it.lowercase() } + "."
     }
 }
