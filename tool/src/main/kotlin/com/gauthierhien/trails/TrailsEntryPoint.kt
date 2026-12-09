@@ -5,12 +5,20 @@ import com.thelightphone.sdk.LightEntryPoint
 import com.thelightphone.toolmanager.ClientLeafNode
 import com.thelightphone.toolmanager.ClientToolManifest
 import com.thelightphone.toolmanager.FileBrowserSpec
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /** Folder (under files/shared) where the Tool Manager drops the user's .gpx files. */
 const val TRACKS_DIR = "trails/tracks"
 
 @EntryPoint
 object TrailsEntryPoint : LightEntryPoint {
+    private val _toolManagerUpdates = MutableStateFlow(0L)
+
+    /** Ticks when files changed through the Tool Manager; open screens rescan. */
+    val toolManagerUpdates: StateFlow<Long> = _toolManagerUpdates.asStateFlow()
+
     override fun getToolManagerManifest(): ClientToolManifest =
         ClientToolManifest(
             title = "Trails",
@@ -26,4 +34,8 @@ object TrailsEntryPoint : LightEntryPoint {
                 ),
             ),
         )
+
+    override suspend fun onToolManagerDataUpdate() {
+        _toolManagerUpdates.value = System.currentTimeMillis()
+    }
 }
