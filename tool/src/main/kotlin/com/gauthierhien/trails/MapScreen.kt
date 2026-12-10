@@ -19,6 +19,8 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.ui.text.style.TextAlign
 import com.gauthierhien.trails.render.MapStyle
 import com.gauthierhien.trails.render.MapView
@@ -78,6 +80,7 @@ class MapScreen(sealedActivity: SealedLightActivity, private val trackId: String
         // The track was deleted (here or from the Tool Manager) while this screen was open.
         LaunchedEffect(entry, trackId) { if (trackId != null && entry == null && tracks.isNotEmpty()) goBack() }
 
+        val scope = rememberCoroutineScope()
         TrailsScaffold {
             LightTopBar(
                 leftButton = LightBarButton.LightIcon(LightIcons.BACK, onClick = { goBack() }),
@@ -94,7 +97,7 @@ class MapScreen(sealedActivity: SealedLightActivity, private val trackId: String
                 }
             } else {
                 Box(Modifier.fillMaxWidth().weight(1f)) {
-                    val overlay = remember(profiles) { profiles?.firstOrNull()?.let(::TrackOverlay) }
+                    val overlay = remember(profiles, entry?.reversed) { profiles?.firstOrNull()?.let { TrackOverlay(it, entry?.reversed == true) } }
                     if (overlay != null) MapView(mapState, tileCache, overlay, Modifier.fillMaxSize())
                     LightText(
                         "© OpenStreetMap · OpenFreeMap · OpenMapTiles",
@@ -106,7 +109,7 @@ class MapScreen(sealedActivity: SealedLightActivity, private val trackId: String
             }
             if (entry != null) {
                 LightText(
-                    Format.summary(entry.distanceM, entry.gainM, entry.hasElevation, entry.durationS),
+                    Format.summary(entry.distanceM, entry.walkedGainM, entry.hasElevation, entry.walkedDurationS),
                     LightTextVariant.Copy,
                     align = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth().padding(vertical = 1f.gridUnitsAsDp()),
@@ -116,6 +119,11 @@ class MapScreen(sealedActivity: SealedLightActivity, private val trackId: String
                         LightBarButton.LightIcon(
                             if (mapReady) LightIcons.DOWNLOADED_ARROW else LightIcons.DOWNLOAD_ARROW,
                             onClick = { navigateTo({ DownloadScreen(it, entry.id) }) },
+                        ),
+                        LightBarButton.LightIcon(
+                            LightIcons.REVERSE_ORDER,
+                            contentDescription = "Reverse direction",
+                            onClick = { scope.launch { store.setReversed(entry.id, !entry.reversed) } },
                         ),
                     ),
                 )

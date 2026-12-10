@@ -32,8 +32,8 @@ import kotlin.math.floor
 import kotlin.math.log2
 import kotlin.math.roundToInt
 
-/** A track projected once to world units, for drawing on top of the map. */
-class TrackOverlay(profile: TrackProfile) {
+/** A track projected once to world units, for drawing on top of the map, in the walked direction. */
+class TrackOverlay(profile: TrackProfile, val reversed: Boolean = false) {
     val x = DoubleArray(profile.size) { Mercator.x(profile.lon[it]) }
     val y = DoubleArray(profile.size) { Mercator.y(profile.lat[it]) }
     val minX = x.min(); val maxX = x.max()
@@ -145,13 +145,50 @@ fun MapView(state: MapViewState, cache: TileCache?, track: TrackOverlay?, modifi
                 else if (i == track.x.size - 1 || abs(px - lastX) + abs(py - lastY) >= 2f) path.lineTo(px, py) else continue
                 lastX = px; lastY = py
             }
-            val w = (if (z >= 14) 10f else 8f)
+            val w = (if (z >= 14) 14f else 12f)
             drawPath(path, casingColor, style = Stroke(w + 6f, cap = StrokeCap.Round, join = StrokeJoin.Round))
             drawPath(path, trackColor, style = Stroke(w, cap = StrokeCap.Round, join = StrokeJoin.Round))
-            // Start: a ring.
-            drawCircle(casingColor, 14f, Offset(sx(track.x[0]), sy(track.y[0])))
-            drawCircle(trackColor, 10f, Offset(sx(track.x[0]), sy(track.y[0])), style = Stroke(5f))
+            drawDirection(track, ::sx, ::sy, w, trackColor, casingColor)
+            // Start, where the user begins walking: a ring.
+            val s0 = if (track.reversed) track.x.size - 1 else 0
+            drawCircle(casingColor, 16f, Offset(sx(track.x[s0]), sy(track.y[s0])))
+            drawCircle(trackColor, 11f, Offset(sx(track.x[s0]), sy(track.y[s0])), style = Stroke(6f))
         }
+    }
+}
+
+/** Chevrons astride the line every ~220 px, pointing the way it's walked (loops need it most). */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawDirection(
+    track: TrackOverlay, sx: (Double) -> Float, sy: (Double) -> Float, w: Float, color: Color, casing: Color,
+) {
+    val n = track.x.size
+    if (n < 2) return
+    val step = 220f
+    var carried = step / 2
+    var px = sx(track.x[0]); var py = sy(track.y[0])
+    for (i in 1 until n) {
+        val qx = sx(track.x[i]); val qy = sy(track.y[i])
+        val dx = qx - px; val dy = qy - py
+        val len = kotlin.math.sqrt(dx * dx + dy * dy)
+        if (len <= 0f) continue
+        var t = carried
+        while (t <= len) {
+            val cx = px + dx * t / len; val cy = py + dy * t / len
+            if (cx in -20f..size.width + 20f && cy in -20f..size.height + 20f) {
+                var ux = dx / len; var uy = dy / len
+                if (track.reversed) { ux = -ux; uy = -uy }
+                val a = w * 1.3f
+                val tip = Offset(cx + ux * a, cy + uy * a)
+                val l = Offset(cx - ux * a - uy * a, cy - uy * a + ux * a)
+                val r = Offset(cx - ux * a + uy * a, cy - uy * a - ux * a)
+                val chevron = Path().apply { moveTo(l.x, l.y); lineTo(tip.x, tip.y); lineTo(r.x, r.y) }
+                drawPath(chevron, casing, style = Stroke(w * 0.6f + 8f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                drawPath(chevron, color, style = Stroke(w * 0.6f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            }
+            t += step
+        }
+        carried = t - len
+        px = qx; py = qy
     }
 }
 
