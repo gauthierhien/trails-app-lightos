@@ -27,4 +27,20 @@ object Format {
             if (hasElevation) "${elevation(gainM)} D+" else null,
             durationS?.takeIf { it > 0 }?.let(::duration),
         ).joinToString(" · ")
+
+    /** "3.4 MB", "820 KB" */
+    fun megabytes(bytes: Long): String =
+        if (bytes < 1_000_000) "${(bytes / 1_000).coerceAtLeast(if (bytes > 0) 1 else 0)} KB"
+        else String.format(Locale.US, "%.1f MB", bytes / 1_000_000.0)
+
+    /** Whole kilometres, for "Map ready to km 412". */
+    fun km(metres: Double): String = (metres / 1_000).toInt().toString()
+
+    /** A download failure in a few words. */
+    fun failure(reason: String): String = when {
+        reason.startsWith("HTTP 429") -> "the map server is busy. Try again later."
+        reason.startsWith("HTTP") -> "the map server answered $reason."
+        reason.startsWith("java.net.") || reason.startsWith("java.io.") || reason.startsWith("javax.net.") -> "the connection dropped ($reason)."
+        else -> reason.replaceFirstChar { it.lowercase() } + "."
+    }
 }
