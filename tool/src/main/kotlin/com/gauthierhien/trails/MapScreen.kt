@@ -1,5 +1,6 @@
 package com.gauthierhien.trails
 
+import android.view.KeyEvent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,6 +21,12 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.style.TextAlign
+import com.gauthierhien.trails.render.MapStyle
+import com.gauthierhien.trails.render.MapView
+import com.gauthierhien.trails.render.MapViewState
+import com.gauthierhien.trails.render.TileCache
+import com.gauthierhien.trails.render.TileRenderer
+import com.gauthierhien.trails.render.TrackOverlay
 import com.gauthierhien.trails.store.TrackStore
 import com.gauthierhien.trails.track.Geo
 import com.gauthierhien.trails.track.TrackProfile
@@ -37,8 +44,8 @@ import com.thelightphone.sdk.ui.gridUnitsAsDp
 import kotlin.math.min
 
 /**
- * Overview of one track ([trackId]) or of all of them (null). For now the tracks are drawn on a
- * blank background; the offline map comes with GAU-546.
+ * Overview of one track ([trackId]), on the offline map when it's downloaded, or of all tracks
+ * (null), as shapes on a plain background.
  */
 class MapScreen(sealedActivity: SealedLightActivity, private val trackId: String?) :
     SimpleLightScreen<Unit>(sealedActivity) {
@@ -46,8 +53,20 @@ class MapScreen(sealedActivity: SealedLightActivity, private val trackId: String
     private val store by lazy { TrackStore.get(lightContext.fileShare, lightContext.filesDir) }
     private val shown = mutableIntStateOf(0)
 
+    private val mapState = MapViewState()
+    private val tileCache by lazy {
+        TileCache(TileRenderer(MapDownloads.storage(lightContext.filesDir), MapStyle(dark = true)))
+    }
+
     override fun willShow() {
         shown.intValue++
+    }
+
+    /** Scroll wheel: one notch, one zoom level. */
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean = when (keyCode) {
+        KEY_WHEEL_CW -> { mapState.zoomBy(1); true }
+        KEY_WHEEL_CCW -> { mapState.zoomBy(-1); true }
+        else -> super.onKeyDown(keyCode, event)
     }
 
     @Composable
@@ -76,8 +95,21 @@ class MapScreen(sealedActivity: SealedLightActivity, private val trackId: String
                     })
                 },
             )
-            Box(Modifier.fillMaxWidth().weight(1f).padding(1f.gridUnitsAsDp())) {
-                profiles?.let { TrackShapes(it) }
+            if (trackId == null) {
+                Box(Modifier.fillMaxWidth().weight(1f).padding(1f.gridUnitsAsDp())) {
+                    profiles?.let { TrackShapes(it) }
+                }
+            } else {
+                Box(Modifier.fillMaxWidth().weight(1f)) {
+                    val overlay = remember(profiles) { profiles?.firstOrNull()?.let(::TrackOverlay) }
+                    if (overlay != null) MapView(mapState, tileCache, overlay, Modifier.fillMaxSize())
+                    LightText(
+                        "© OpenStreetMap · OpenFreeMap · OpenMapTiles",
+                        LightTextVariant.Superfine,
+                        lighten = true,
+                        modifier = Modifier.align(Alignment.BottomStart).padding(horizontal = 0.5f.gridUnitsAsDp()),
+                    )
+                }
             }
             if (entry != null) {
                 LightText(
@@ -125,3 +157,7 @@ private fun TrackShapes(profiles: List<TrackProfile>) {
         }
     }
 }
+
+/** The LP3 scroll wheel, one key event per notch (not in the public KeyEvent constants). */
+private const val KEY_WHEEL_CW = 318
+private const val KEY_WHEEL_CCW = 317
