@@ -48,7 +48,7 @@ Shut the emulator down when done (`adb emu kill`). Measure performance and batte
 
 ## Rules
 
-- LightOS components first (`com.thelightphone.sdk.ui`), no animations, English UI. Bar button labels in CAPS (`DOWNLOAD`, `REMOVE`), like the SDK's own (`ALLOW`, `CANCEL`).
+- LightOS components first (`com.thelightphone.sdk.ui`), no animations, English UI. Leave the scroll wheel to the system: LightOS changes brightness with it even when the tool handles the key, so don't map it to app actions. Bar button labels in CAPS (`DOWNLOAD`, `REMOVE`), like the SDK's own (`ALLOW`, `CANCEL`).
 - LightOS shows everything in greyscale (except the Camera tool), so colours are free but only their luminance shows: design the map in grey levels and check contrast in greyscale.
 - The map is a bonus, never a prerequisite: track, position and remaining distance must work with no tiles at all.
 - Map attribution always visible: OpenStreetMap contributors, OpenFreeMap, OpenMapTiles, Terrain Tiles.

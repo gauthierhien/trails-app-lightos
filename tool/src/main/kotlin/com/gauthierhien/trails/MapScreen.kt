@@ -19,7 +19,15 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.ui.text.style.TextAlign
+import com.gauthierhien.trails.render.MapStyle
+import com.gauthierhien.trails.render.MapView
+import com.gauthierhien.trails.render.MapViewState
+import com.gauthierhien.trails.render.TileCache
+import com.gauthierhien.trails.render.TileRenderer
+import com.gauthierhien.trails.render.TrackOverlay
 import com.gauthierhien.trails.store.TrackStore
 import com.gauthierhien.trails.track.Geo
 import com.gauthierhien.trails.track.TrackProfile
@@ -37,8 +45,8 @@ import com.thelightphone.sdk.ui.gridUnitsAsDp
 import kotlin.math.min
 
 /**
- * Overview of one track ([trackId]) or of all of them (null). For now the tracks are drawn on a
- * blank background; the offline map comes with GAU-546.
+ * Overview of one track ([trackId]), on the offline map when it's downloaded, or of all tracks
+ * (null), as shapes on a plain background.
  */
 class MapScreen(sealedActivity: SealedLightActivity, private val trackId: String?) :
     SimpleLightScreen<Unit>(sealedActivity) {
@@ -46,9 +54,15 @@ class MapScreen(sealedActivity: SealedLightActivity, private val trackId: String
     private val store by lazy { TrackStore.get(lightContext.fileShare, lightContext.filesDir) }
     private val shown = mutableIntStateOf(0)
 
+    private val mapState = MapViewState()
+    private val tileCache by lazy {
+        TileCache(TileRenderer(MapDownloads.storage(lightContext.filesDir), MapStyle(dark = true)))
+    }
+
     override fun willShow() {
         shown.intValue++
     }
+
 
     @Composable
     override fun Content() {
@@ -66,6 +80,7 @@ class MapScreen(sealedActivity: SealedLightActivity, private val trackId: String
         // The track was deleted (here or from the Tool Manager) while this screen was open.
         LaunchedEffect(entry, trackId) { if (trackId != null && entry == null && tracks.isNotEmpty()) goBack() }
 
+        val scope = rememberCoroutineScope()
         TrailsScaffold {
             LightTopBar(
                 leftButton = LightBarButton.LightIcon(LightIcons.BACK, onClick = { goBack() }),
@@ -76,12 +91,25 @@ class MapScreen(sealedActivity: SealedLightActivity, private val trackId: String
                     })
                 },
             )
-            Box(Modifier.fillMaxWidth().weight(1f).padding(1f.gridUnitsAsDp())) {
-                profiles?.let { TrackShapes(it) }
+            if (trackId == null) {
+                Box(Modifier.fillMaxWidth().weight(1f).padding(1f.gridUnitsAsDp())) {
+                    profiles?.let { TrackShapes(it) }
+                }
+            } else {
+                Box(Modifier.fillMaxWidth().weight(1f)) {
+                    val overlay = remember(profiles, entry?.reversed) { profiles?.firstOrNull()?.let { TrackOverlay(it, entry?.reversed == true) } }
+                    if (overlay != null) MapView(mapState, tileCache, overlay, Modifier.fillMaxSize())
+                    LightText(
+                        "© OpenStreetMap · OpenFreeMap · OpenMapTiles",
+                        LightTextVariant.Superfine,
+                        lighten = true,
+                        modifier = Modifier.align(Alignment.BottomStart).padding(horizontal = 0.5f.gridUnitsAsDp()),
+                    )
+                }
             }
             if (entry != null) {
                 LightText(
-                    Format.summary(entry.distanceM, entry.gainM, entry.hasElevation, entry.durationS),
+                    Format.summary(entry.distanceM, entry.walkedGainM, entry.hasElevation, entry.walkedDurationS),
                     LightTextVariant.Copy,
                     align = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth().padding(vertical = 1f.gridUnitsAsDp()),
@@ -91,6 +119,11 @@ class MapScreen(sealedActivity: SealedLightActivity, private val trackId: String
                         LightBarButton.LightIcon(
                             if (mapReady) LightIcons.DOWNLOADED_ARROW else LightIcons.DOWNLOAD_ARROW,
                             onClick = { navigateTo({ DownloadScreen(it, entry.id) }) },
+                        ),
+                        LightBarButton.LightIcon(
+                            LightIcons.REVERSE_ORDER,
+                            contentDescription = "Reverse direction",
+                            onClick = { scope.launch { store.setReversed(entry.id, !entry.reversed) } },
                         ),
                     ),
                 )

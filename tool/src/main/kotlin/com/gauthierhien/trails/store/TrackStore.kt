@@ -36,9 +36,17 @@ data class TrackEntry(
     /** Estimated time: the file's own times when it has them, otherwise the standard pace. */
     val durationS: Double = 0.0,
     val timeFromFile: Boolean = false,
+    /** Estimated time walking the track end to start (the file's own times only fit its direction). */
+    val reverseDurationS: Double = 0.0,
+    /** The user walks this track end to start. */
+    val reversed: Boolean = false,
     /** Set when the file can't be used; the entry is then listed but can't be opened. */
     val error: String? = null,
-)
+) {
+    /** D+ and time in the direction the user walks it. */
+    val walkedGainM get() = if (reversed) lossM else gainM
+    val walkedDurationS get() = if (reversed) reverseDurationS else durationS
+}
 
 /**
  * The tracks the user uploaded through the Tool Manager. The .gpx files are the source of truth;
@@ -93,6 +101,17 @@ class TrackStore private constructor(
         }
     }
 
+    /** Remembers which way the user walks track [id]. */
+    suspend fun setReversed(id: String, reversed: Boolean) = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            val next = _tracks.value.map { if (it.id == id) it.copy(reversed = reversed) else it }
+            if (next != _tracks.value) {
+                saveIndex(next)
+                _tracks.value = next
+            }
+        }
+    }
+
     /** Deletes the .gpx file (also from the Tool Manager) and its caches. */
     suspend fun delete(id: String) {
         val entry = find(id) ?: return
@@ -130,6 +149,7 @@ class TrackStore private constructor(
                 waypointCount = profile.waypoints.size,
                 durationS = profile.durationS,
                 timeFromFile = profile.timeFromFile,
+                reverseDurationS = profile.remainingTimeS(profile.size - 1, reversed = true),
             )
         } catch (e: GpxException) {
             TrackEntry(file, modifiedMs, id, fallbackName, error = e.message)
@@ -168,7 +188,7 @@ class TrackStore private constructor(
 
     companion object {
         private const val INDEX = "trails/index.json"
-        private const val INDEX_VERSION = 2
+        private const val INDEX_VERSION = 3
 
         @Volatile private var instance: TrackStore? = null
 
