@@ -32,6 +32,8 @@ data class TrackEntry(
     val gainM: Double = 0.0,
     val lossM: Double = 0.0,
     val hasElevation: Boolean = false,
+    /** Elevation comes from the relief model, not the file: the D+ is shown as approximate. */
+    val elevationEstimated: Boolean = false,
     val waypointCount: Int = 0,
     /** Estimated time: the file's own times when it has them, otherwise the standard pace. */
     val durationS: Double = 0.0,
@@ -106,6 +108,33 @@ class TrackStore private constructor(
         withContext(Dispatchers.IO) {
             val next = _tracks.value.map { if (it.id == id) it.copy(reversed = reversed) else it }
             if (next != _tracks.value) {
+                saveIndex(next)
+                _tracks.value = next
+            }
+        }
+    }
+
+    /**
+     * For a file without elevation, takes it from the downloaded relief: D+, D- and estimated
+     * times are recomputed. Does nothing when the file has elevation or the relief isn't all there.
+     */
+    suspend fun estimateElevation(id: String, elevationAt: (Double, Double) -> Float?) {
+        val profile = profile(id) ?: return
+        if (profile.hasElevation) return
+        val estimated = withContext(Dispatchers.Default) { profile.withModelElevation(elevationAt) } ?: return
+        mutex.withLock {
+            withContext(Dispatchers.IO) {
+                writeCache(id, estimated)
+                val next = _tracks.value.map {
+                    if (it.id != id) it else it.copy(
+                        gainM = estimated.gainM.toDouble(),
+                        lossM = estimated.lossM.toDouble(),
+                        hasElevation = true,
+                        elevationEstimated = true,
+                        durationS = estimated.durationS,
+                        reverseDurationS = estimated.remainingTimeS(estimated.size - 1, reversed = true),
+                    )
+                }
                 saveIndex(next)
                 _tracks.value = next
             }

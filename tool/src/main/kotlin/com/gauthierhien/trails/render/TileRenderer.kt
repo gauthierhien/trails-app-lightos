@@ -8,6 +8,8 @@ import android.graphics.RectF
 import android.util.LruCache
 import com.gauthierhien.trails.corridor.TileKey
 import com.gauthierhien.trails.corridor.TileStorage
+import com.gauthierhien.trails.dem.DemGrid
+import com.gauthierhien.trails.dem.DemSource
 import com.gauthierhien.trails.mvt.MvtFeature
 import com.gauthierhien.trails.mvt.MvtTile
 
@@ -15,7 +17,7 @@ import com.gauthierhien.trails.mvt.MvtTile
  * Draws one display tile (512 px) from the downloaded vector tiles. A display tile above the data
  * zoom is a magnified part of its data tile (z14 shown at z17 is 1/8 of it).
  */
-class TileRenderer(private val storage: TileStorage, val style: MapStyle) {
+class TileRenderer(private val storage: TileStorage, val style: MapStyle, private val dem: DemSource? = null) {
     private val decoded = LruCache<TileKey, MvtTile>(6)
 
     /** Null when there's no data for this tile (not downloaded, or below the map zooms). */
@@ -37,8 +39,41 @@ class TileRenderer(private val storage: TileStorage, val style: MapStyle) {
         val subY = y - (key.y shl shift)
         // Clip the canvas, not the geometry: clipped water polygons would outline the tile edge.
         canvas.clipRect(0f, 0f, px.toFloat(), px.toFloat())
+        drawContours(canvas, z, x, y)
         Drawing(canvas, tile, z, scale, subX, subY).draw()
         return bitmap
+    }
+
+    /**
+     * Contour lines from the z12 relief: every 100 m at z12, 50 m at z13, 20 m from z14, with
+     * every 100 m line stronger. None below z12, where they'd be a grey mesh.
+     */
+    private fun drawContours(canvas: Canvas, z: Int, x: Int, y: Int) {
+        val dem = dem ?: return
+        if (z < DemGrid.ZOOM) return
+        val interval = when (z) { 12 -> 100; 13 -> 50; else -> 20 }
+        val shift = z - DemGrid.ZOOM
+        val dx = x shr shift; val dy = y shr shift
+        val lines = dem.contours(dx, dy, interval) ?: return
+        val px = Mercator.TILE_PX.toFloat()
+        // Grid cell g is relief pixel g - 1, whose centre is at (g - 0.5) / 256 of the relief tile.
+        val k = px * (1 shl shift) / DemGrid.SIZE
+        val ox = (x - (dx shl shift)) * px + 0.5f * k
+        val oy = (y - (dy shl shift)) * px + 0.5f * k
+        // This display tile, in grid cells, with a margin for line width.
+        val gx0 = (ox - 4) / k; val gy0 = (oy - 4) / k
+        val gx1 = (ox + px + 4) / k; val gy1 = (oy + px + 4) / k
+        val minor = style.line(style.contour, if (z >= 15) 2f else 1.5f)
+        val major = style.line(style.contourIndex, if (z >= 15) 3.5f else 2.5f)
+        for (c in lines) {
+            if (c.maxX < gx0 || c.minX > gx1 || c.maxY < gy0 || c.minY > gy1) continue
+            val p = c.points
+            val path = Path()
+            path.moveTo(p[0] * k - ox, p[1] * k - oy)
+            var i = 2
+            while (i + 1 < p.size) { path.lineTo(p[i] * k - ox, p[i + 1] * k - oy); i += 2 }
+            canvas.drawPath(path, if (c.level % 100 == 0) major else minor)
+        }
     }
 
     private inner class Drawing(

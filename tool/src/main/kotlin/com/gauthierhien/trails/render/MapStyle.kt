@@ -14,6 +14,8 @@ class MapStyle(val dark: Boolean) {
 
     val background = grey(0)
     val water = grey(40)
+    val contour = grey(52)
+    val contourIndex = grey(78)
     val waterLine = grey(70)
     val building = grey(48)
     val majorRoad = grey(150)

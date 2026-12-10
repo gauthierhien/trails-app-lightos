@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import androidx.compose.ui.text.style.TextAlign
+import com.gauthierhien.trails.dem.DemSource
 import com.gauthierhien.trails.render.MapStyle
 import com.gauthierhien.trails.render.MapView
 import com.gauthierhien.trails.render.MapViewState
@@ -55,8 +56,9 @@ class MapScreen(sealedActivity: SealedLightActivity, private val trackId: String
     private val shown = mutableIntStateOf(0)
 
     private val mapState = MapViewState()
+    private val dem by lazy { DemSource(MapDownloads.storage(lightContext.filesDir)) }
     private val tileCache by lazy {
-        TileCache(TileRenderer(MapDownloads.storage(lightContext.filesDir), MapStyle(dark = true)))
+        TileCache(TileRenderer(MapDownloads.storage(lightContext.filesDir), MapStyle(dark = true), dem))
     }
 
     override fun willShow() {
@@ -76,6 +78,8 @@ class MapScreen(sealedActivity: SealedLightActivity, private val trackId: String
         var mapReady by remember { mutableStateOf(false) }
         LaunchedEffect(trackId, shown.intValue) {
             mapReady = trackId != null && MapDownloads.coverage(store, lightContext.filesDir, trackId)?.complete == true
+            // A file without elevation gets it from the relief once the map is there.
+            if (mapReady && trackId != null) store.estimateElevation(trackId, dem::elevation)
         }
         // The track was deleted (here or from the Tool Manager) while this screen was open.
         LaunchedEffect(entry, trackId) { if (trackId != null && entry == null && tracks.isNotEmpty()) goBack() }
@@ -109,7 +113,7 @@ class MapScreen(sealedActivity: SealedLightActivity, private val trackId: String
             }
             if (entry != null) {
                 LightText(
-                    Format.summary(entry.distanceM, entry.walkedGainM, entry.hasElevation, entry.walkedDurationS),
+                    Format.summary(entry.distanceM, entry.walkedGainM, entry.hasElevation, entry.walkedDurationS, entry.elevationEstimated),
                     LightTextVariant.Copy,
                     align = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth().padding(vertical = 1f.gridUnitsAsDp()),
