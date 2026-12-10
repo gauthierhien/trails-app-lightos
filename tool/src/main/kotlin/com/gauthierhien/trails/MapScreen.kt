@@ -1,6 +1,5 @@
 package com.gauthierhien.trails
 
-import android.view.KeyEvent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -62,12 +61,6 @@ class MapScreen(sealedActivity: SealedLightActivity, private val trackId: String
         shown.intValue++
     }
 
-    /** Scroll wheel: one notch, one zoom level. */
-    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean = when (keyCode) {
-        KEY_WHEEL_CW -> { mapState.zoomBy(1); true }
-        KEY_WHEEL_CCW -> { mapState.zoomBy(-1); true }
-        else -> super.onKeyDown(keyCode, event)
-    }
 
     @Composable
     override fun Content() {
@@ -157,7 +150,3 @@ private fun TrackShapes(profiles: List<TrackProfile>) {
         }
     }
 }
-
-/** The LP3 scroll wheel, one key event per notch (not in the public KeyEvent constants). */
-private const val KEY_WHEEL_CW = 318
-private const val KEY_WHEEL_CCW = 317
