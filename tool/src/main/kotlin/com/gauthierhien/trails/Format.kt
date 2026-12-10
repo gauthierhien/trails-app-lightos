@@ -20,11 +20,13 @@ object Format {
         return if (minutes < 60) "$minutes min" else String.format(Locale.US, "%dh%02d", minutes / 60, minutes % 60)
     }
 
-    /** "34.9 km · 1,319 m D+ · 9h11" */
-    fun summary(distanceM: Double, gainM: Double, hasElevation: Boolean, durationS: Double? = null): String =
+    /** "34.9 km · 1,319 m D+ · 9h11"; "≈ 1,320 m D+" when the elevation comes from the relief model. */
+    fun summary(
+        distanceM: Double, gainM: Double, hasElevation: Boolean, durationS: Double? = null, approximate: Boolean = false,
+    ): String =
         listOfNotNull(
             distance(distanceM),
-            if (hasElevation) "${elevation(gainM)} D+" else null,
+            if (hasElevation) "${if (approximate) "≈ " else ""}${elevation(gainM)} D+" else null,
             durationS?.takeIf { it > 0 }?.let(::duration),
         ).joinToString(" · ")
 

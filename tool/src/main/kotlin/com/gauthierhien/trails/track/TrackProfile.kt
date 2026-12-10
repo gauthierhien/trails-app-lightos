@@ -64,6 +64,22 @@ class TrackProfile(
         )
     }
 
+    /**
+     * The same track with elevation from the relief model at every point, for files without any.
+     * The model is smooth already, so climb and descent only need a 10 m hysteresis.
+     */
+    fun withModelElevation(elevationAt: (lat: Double, lon: Double) -> Float?): TrackProfile? {
+        val e = DoubleArray(size)
+        for (i in 0 until size) e[i] = elevationAt(lat[i], lon[i])?.toDouble() ?: return null
+        val dist = DoubleArray(size) { cumDistM[it].toDouble() }
+        val (gain, loss) = climbAndDescent(dist, e, 0.0, MODEL_THRESHOLD_M)
+        return TrackProfile(
+            lat, lon, FloatArray(size) { e[it].toFloat() }, cumDistM,
+            FloatArray(size) { gain[it].toFloat() }, FloatArray(size) { loss[it].toFloat() },
+            waypoints, activity, cumTimeS,
+        )
+    }
+
     fun write(out: OutputStream) {
         DataOutputStream(out.buffered()).run {
             writeInt(MAGIC)
@@ -93,6 +109,7 @@ class TrackProfile(
         const val ELEVATION_THRESHOLD_M = 1.0
         const val CLEAN_THRESHOLD_M = 0.5
         const val CLEAN_NOISE_M = 1.5
+        const val MODEL_THRESHOLD_M = 10.0
 
         /** Median of |second difference| of elevation: ~0.3–0.9 m for planned routes, several m for GPS. */
         fun elevationNoiseM(ele: DoubleArray): Double {

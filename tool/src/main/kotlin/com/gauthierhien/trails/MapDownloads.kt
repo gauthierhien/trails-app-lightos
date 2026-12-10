@@ -1,5 +1,6 @@
 package com.gauthierhien.trails
 
+import com.gauthierhien.trails.dem.DemSource
 import com.gauthierhien.trails.corridor.CorridorDownloader
 import com.gauthierhien.trails.corridor.CorridorPlan
 import com.gauthierhien.trails.corridor.DownloadOutcome
@@ -107,6 +108,9 @@ object MapDownloads {
             val profile = store.profile(trackId) ?: throw IllegalStateException("Track not found")
             val outcome = CorridorDownloader(storage(context.filesDir), HttpTileFetcher())
                 .run(plan(trackId, profile)) { _state.value = State.Running(trackId, it) }
+            if (outcome is DownloadOutcome.Complete) {
+                store.estimateElevation(trackId, DemSource(storage(context.filesDir))::elevation)
+            }
             _state.value = State.Finished(trackId, outcome)
         } catch (e: kotlinx.coroutines.CancellationException) {
             if (!stoppedByUser) _state.value = State.Finished(trackId, DownloadOutcome.Failed("Stopped by the system ($e)", 0.0))
