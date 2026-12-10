@@ -2,14 +2,15 @@ package com.gauthierhien.trails.render
 
 import kotlin.math.PI
 import kotlin.math.atan
-import kotlin.math.floor
+import kotlin.math.pow
+import kotlin.math.roundToInt
 import kotlin.math.ln
 import kotlin.math.log2
 import kotlin.math.tan
 
 /**
  * Web Mercator in "world units": x and y from 0 to 1 over the whole map, y going down.
- * At display zoom z the world is [TILE_PX] * 2^z pixels wide.
+ * At display zoom z (fractional) the world is [TILE_PX] * 2^z pixels wide.
  */
 object Mercator {
     const val TILE_PX = 512
@@ -28,7 +29,10 @@ object Mercator {
     fun lon(x: Double) = x * 360.0 - 180.0
     fun lat(y: Double) = Math.toDegrees(atan(kotlin.math.sinh(PI * (1 - 2 * y))))
 
-    fun worldPx(zoom: Int) = TILE_PX.toDouble() * (1 shl zoom)
+    fun worldPx(zoom: Double) = TILE_PX * 2.0.pow(zoom)
+
+    /** Tiles are drawn at the nearest whole zoom and scaled by at most ~1.41 either way. */
+    fun tileZoom(zoom: Double) = zoom.roundToInt().coerceIn(MIN_ZOOM, MAX_ZOOM)
 
     /** Data zoom used to draw display zoom [z]: z8 up to 10, z11 up to 13, z14 beyond (overzoomed). */
     fun dataZoom(z: Int): Int = when {
@@ -38,12 +42,12 @@ object Mercator {
         else -> 14
     }
 
-    /** Largest whole zoom at which the box [x0,y0]-[x1,y1] fits in [widthPx] x [heightPx]. */
-    fun fitZoom(x0: Double, y0: Double, x1: Double, y1: Double, widthPx: Float, heightPx: Float): Int {
+    /** Zoom at which the box [x0,y0]-[x1,y1] just fits in [widthPx] x [heightPx]. */
+    fun fitZoom(x0: Double, y0: Double, x1: Double, y1: Double, widthPx: Float, heightPx: Float): Double {
         val w = (x1 - x0).coerceAtLeast(1e-9)
         val h = (y1 - y0).coerceAtLeast(1e-9)
-        val z = floor(minOf(log2(widthPx / (w * TILE_PX)), log2(heightPx / (h * TILE_PX)))).toInt()
-        return z.coerceIn(MIN_ZOOM, MAX_ZOOM)
+        val z = minOf(log2(widthPx / (w * TILE_PX)), log2(heightPx / (h * TILE_PX)))
+        return z.coerceIn(MIN_ZOOM.toDouble(), MAX_ZOOM.toDouble())
     }
 
 }

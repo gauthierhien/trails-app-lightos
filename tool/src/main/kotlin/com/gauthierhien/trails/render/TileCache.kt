@@ -30,6 +30,9 @@ class TileCache(private val renderer: TileRenderer, capacity: Int = 24) {
     /** Bumps whenever a tile is ready; the map redraws on it. */
     val version: StateFlow<Int> = _version
 
+    /** The tile if it's ready, without queuing it: for stand-ins while the right tile is drawn. */
+    fun peek(z: Int, x: Int, y: Int): Bitmap? = tiles.get(Key(z, x, y))?.takeIf { it !== none }
+
     /** The tile if it's ready; otherwise null, and it's queued. */
     fun get(z: Int, x: Int, y: Int): Bitmap? {
         val key = Key(z, x, y)
