@@ -30,6 +30,25 @@ object Format {
             durationS?.takeIf { it > 0 }?.let(::duration),
         ).joinToString(" · ")
 
+    /** "18.7 km left · 640 m D+ left" */
+    fun remaining(distanceM: Double, climbM: Double, hasElevation: Boolean, approximate: Boolean): String =
+        listOfNotNull(
+            "${distance(distanceM)} left",
+            if (hasElevation) "${if (approximate) "≈ " else ""}${elevation(climbM)} D+ left" else null,
+        ).joinToString(" · ")
+
+    /** Why the position isn't used: "GPS fix 2 min old", "GPS accuracy 80 m". */
+    fun fixStatus(fix: com.gauthierhien.trails.follow.Fix, nowMs: Long): String {
+        val age = (nowMs - fix.timeMs) / 1000
+        val acc = fix.accuracyM
+        return when {
+            age > com.gauthierhien.trails.follow.Fix.MAX_AGE_MS / 1000 ->
+                if (age < 120) "GPS fix ${age}s old" else "GPS fix ${age / 60} min old"
+            acc == null || acc < 0 -> "GPS accuracy unknown"
+            else -> "GPS accuracy ${acc.roundToInt()} m"
+        }
+    }
+
     /** "3.4 MB", "820 KB" */
     fun megabytes(bytes: Long): String =
         if (bytes < 1_000_000) "${(bytes / 1_000).coerceAtLeast(if (bytes > 0) 1 else 0)} KB"

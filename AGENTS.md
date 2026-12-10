@@ -18,7 +18,7 @@ $ANDROID_HOME/emulator/emulator -avd LP3 -no-audio -no-snapshot-save &
 $ANDROID_HOME/platform-tools/adb install -r tool/build/outputs/apk/debug/tool-debug.apk
 ```
 
-Fake GPS on the emulator: `adb forward tcp:8090 tcp:8090`, then `curl -X POST "http://localhost:8090/location/current?latitude=..&longitude=.."`. It answers 409 while no tool holds a location lease, and accuracy defaults to 0.0.
+The `LP3` AVD image is `dev-keys`, so the LightOS emulator server (`sdk/emulator`) cannot be installed as a system app there (docs/system_app needs a `test-keys` image): permissions and location calls fail on it, so test Follow on the phone. With a test-keys AVD running that server, `tool/scripts/fake_walk.py` replays a GPX. Fake GPS on the emulator: `adb forward tcp:8090 tcp:8090`, then `curl -X POST "http://localhost:8090/location/current?latitude=..&longitude=.."`. It answers 409 while no tool holds a location lease, and accuracy defaults to 0.0.
 
 Light Phone III (USB cable, developer mode on, Tool Manager open, keys from `device/` uploaded under Developer): `./gradlew :tool:assembleDebug && python3 tool/scripts/upload_tool.py http://lightphone-4422.local:54448 device/auth-key.txt`. `device/` is git-excluded; never commit the auth key.
 
