@@ -40,8 +40,8 @@ class DeleteTrackScreen(
             }
             LightBottomBar(
                 listOf(
-                    LightBarButton.Text("Cancel", onClick = { goBack() }),
-                    LightBarButton.Text("Delete", onClick = {
+                    LightBarButton.Text("CANCEL", onClick = { goBack() }),
+                    LightBarButton.Text("DELETE", onClick = {
                         scope.launch {
                             store.delete(trackId)
                             goBack()

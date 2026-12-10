@@ -128,17 +128,17 @@ class DownloadScreen(sealedActivity: SealedLightActivity, private val trackId: S
             val canStart = c != null && !c.complete && running == null && !busyElsewhere && !removing &&
                 network.isConnected && enoughSpace
             val buttons = buildList {
-                if (running != null) add(LightBarButton.Text("Stop", onClick = { MapDownloads.stop(lightContext) }))
+                if (running != null) add(LightBarButton.Text("STOP", onClick = { MapDownloads.stop(lightContext) }))
                 if (canStart) {
                     val label = when {
-                        network.isMetered -> "Use mobile data"
-                        c!!.readyToM > 0 || c.storedBytes > 0 -> "Continue"
-                        else -> "Download"
+                        network.isMetered -> "USE MOBILE DATA"
+                        c!!.readyToM > 0 || c.storedBytes > 0 -> "CONTINUE"
+                        else -> "DOWNLOAD"
                     }
                     add(LightBarButton.Text(label, onClick = { MapDownloads.start(lightContext, trackId) }))
                 }
                 if (running == null && !removing && c != null && c.storedBytes > 0) {
-                    add(LightBarButton.Text("Remove", onClick = {
+                    add(LightBarButton.Text("REMOVE", onClick = {
                         removing = true
                         scope.launch {
                             MapDownloads.removeMap(store, lightContext.filesDir, trackId)

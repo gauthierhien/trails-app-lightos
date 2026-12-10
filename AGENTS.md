@@ -48,7 +48,8 @@ Shut the emulator down when done (`adb emu kill`). Measure performance and batte
 
 ## Rules
 
-- LightOS components first (`com.thelightphone.sdk.ui`), black and white, no animations, English UI.
+- LightOS components first (`com.thelightphone.sdk.ui`), no animations, English UI. Bar button labels in CAPS (`DOWNLOAD`, `REMOVE`), like the SDK's own (`ALLOW`, `CANCEL`).
+- LightOS shows everything in greyscale (except the Camera tool), so colours are free but only their luminance shows: design the map in grey levels and check contrast in greyscale.
 - The map is a bonus, never a prerequisite: track, position and remaining distance must work with no tiles at all.
 - Map attribution always visible: OpenStreetMap contributors, OpenFreeMap, OpenMapTiles, Terrain Tiles.
 - OpenFreeMap terms: every offline download is started by the user, never automatically (not from `onToolManagerDataUpdate()`, not from a retried job). Each one is at most 3,000 tiles (all zooms together) and 50 MB, with at most 4 parallel requests and a unique User-Agent. Longer routes continue with another user-started download.
