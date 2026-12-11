@@ -106,7 +106,7 @@ class MapScreen(sealedActivity: SealedLightActivity, private val trackId: String
                     val overlay = remember(profiles, entry?.reversed) { profiles?.firstOrNull()?.let { TrackOverlay(it, entry?.reversed == true) } }
                     if (overlay != null) MapView(mapState, tileCache, overlay, Modifier.fillMaxSize())
                     LightText(
-                        "© OpenStreetMap · OpenFreeMap · OpenMapTiles",
+                        MAP_CREDIT,
                         LightTextVariant.Superfine,
                         lighten = true,
                         modifier = Modifier.align(Alignment.BottomStart).padding(horizontal = 0.5f.gridUnitsAsDp()),

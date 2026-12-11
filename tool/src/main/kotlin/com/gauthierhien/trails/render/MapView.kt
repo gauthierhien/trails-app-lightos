@@ -22,6 +22,9 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import android.graphics.RectF
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
@@ -52,6 +55,9 @@ class TrackOverlay(profile: TrackProfile, val reversed: Boolean = false) {
         }
     }
     val length get() = along.last()
+
+    /** GPX waypoints, in world units. */
+    val waypoints = profile.waypoints.map { Triple(Mercator.x(it.lon), Mercator.y(it.lat), it.name?.trim()?.takeIf(String::isNotEmpty)) }
 
     /** Point and heading (radians, screen axes) at world length [d] from the first point. */
     fun at(d: Double): Triple<Double, Double, Double> {
@@ -157,7 +163,8 @@ fun MapView(
         fun sx(wx: Double) = ((wx - cx) * s + size.width / 2).toFloat()
         fun sy(wy: Double) = ((wy - cy) * s + size.height / 2).toFloat()
 
-        if (cache != null && Mercator.dataZoom(tz) >= 0) drawTiles(cache, tz, s, ::sx, ::sy)
+        val hasTiles = cache != null && Mercator.dataZoom(tz) >= 0
+        if (hasTiles) drawTiles(cache!!, tz, s, ::sx, ::sy)
 
         if (track != null) {
             val w = if (tz >= 14) 14f else 12f
@@ -178,7 +185,25 @@ fun MapView(
             val s0 = if (track.reversed) track.x.size - 1 else 0
             drawCircle(casingColor, 16f, Offset(sx(track.x[s0]), sy(track.y[s0])))
             drawCircle(trackColor, 11f, Offset(sx(track.x[s0]), sy(track.y[s0])), style = Stroke(6f))
+            // Waypoints: small diamonds, over the track.
+            track.waypoints.forEach { (wx, wy, _) ->
+                val p = Offset(sx(wx), sy(wy))
+                if (p.x !in -20f..size.width + 20f || p.y !in -20f..size.height + 20f) return@forEach
+                drawPath(diamond(p, 15f), casingColor)
+                drawPath(diamond(p, 10f), trackColor)
+            }
         }
+
+        // Labels over the track, with a halo, so names along it stay readable.
+        // The attribution line along the bottom left is kept clear.
+        val placed = arrayListOf(RectF(0f, size.height - ATTRIBUTION_STRIP_PX, size.width * 0.85f, size.height))
+        // Waypoint names first: they're the walker's own, so they win over the map's.
+        if (track != null && zoom >= WAYPOINT_NAMES_ZOOM) {
+            track.waypoints.forEach { (wx, wy, name) ->
+                if (name != null) place(placed, name, sx(wx), sy(wy) - 30f, 24f, false, cache?.style)
+            }
+        }
+        if (hasTiles) drawLabels(cache!!, tz, ::sx, ::sy, placed)
 
         if (marker != null) {
             val p = Offset(sx(marker.x), sy(marker.y))
@@ -226,6 +251,49 @@ private fun DrawScope.drawTiles(cache: TileCache, tz: Int, s: Double, sx: (Doubl
         }
     }
 }
+
+private fun diamond(c: Offset, r: Float) = Path().apply {
+    moveTo(c.x, c.y - r); lineTo(c.x + r, c.y); lineTo(c.x, c.y + r); lineTo(c.x - r, c.y); close()
+}
+
+/**
+ * Place names and peaks of the visible tiles, placed over the whole view in priority order:
+ * a label that would overlap one already placed, or cross the view's edge, is left out.
+ */
+private fun DrawScope.drawLabels(
+    cache: TileCache, tz: Int, sx: (Double) -> Float, sy: (Double) -> Float, placed: ArrayList<RectF>,
+) {
+    val n = 1 shl tz
+    val s = (sx(1.0) - sx(0.0)).toDouble()
+    val x0 = floor(-sx(0.0) / s * n).toInt().coerceAtLeast(0)
+    val y0 = floor(-sy(0.0) / s * n).toInt().coerceAtLeast(0)
+    val x1 = floor((size.width - sx(0.0)) / s * n).toInt().coerceAtMost(n - 1)
+    val y1 = floor((size.height - sy(0.0)) / s * n).toInt().coerceAtMost(n - 1)
+    val labels = ArrayList<MapLabel>()
+    for (ty in y0..y1) for (tx in x0..x1) labels.addAll(cache.labels(tz, tx, ty))
+    labels.sortWith(compareBy({ it.priority }, { it.wy }, { it.wx }))
+    for (l in labels) place(placed, l.text, sx(l.wx), sy(l.wy) + l.dyPx, l.sizePx, l.bold, cache.style)
+}
+
+/** Draws [text] centred on (x, y) if it fits the view and clears every box in [placed]. */
+private fun DrawScope.place(
+    placed: ArrayList<RectF>, text: String, x: Float, y: Float, size: Float, bold: Boolean, style: MapStyle?,
+) {
+    val st = style ?: return
+    val fill = st.text(size, bold)
+    val w = fill.measureText(text)
+    val box = RectF(x - w / 2 - 6, y - size, x + w / 2 + 6, y + size * 0.35f)
+    if (box.left < 0 || box.top < 0 || box.right > this.size.width || box.bottom > this.size.height) return
+    if (placed.any { RectF.intersects(it, box) }) return
+    placed.add(box)
+    drawIntoCanvas { c ->
+        c.nativeCanvas.drawText(text, x, y, st.text(size, bold, halo = true))
+        c.nativeCanvas.drawText(text, x, y, fill)
+    }
+}
+
+private const val WAYPOINT_NAMES_ZOOM = 13.0
+private const val ATTRIBUTION_STRIP_PX = 44f
 
 private fun DrawScope.blit(bmp: Bitmap, sx: Int, sy: Int, side: Int, l: Int, t: Int, r: Int, b: Int) {
     drawImage(

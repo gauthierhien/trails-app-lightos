@@ -19,8 +19,8 @@ class TileCache(private val renderer: TileRenderer, capacity: Int = 24) {
     private data class Key(val z: Int, val x: Int, val y: Int)
 
     /** A tile with no data: remembered so it isn't drawn again and again. */
-    private val none = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
-    private val tiles = LruCache<Key, Bitmap>(capacity)
+    private val none = RenderedTile(Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888), emptyList())
+    private val tiles = LruCache<Key, RenderedTile>(capacity)
     private val queue = ArrayDeque<Key>()
     private val lock = Any()
     private var working = false
@@ -31,12 +31,15 @@ class TileCache(private val renderer: TileRenderer, capacity: Int = 24) {
     val version: StateFlow<Int> = _version
 
     /** The tile if it's ready, without queuing it: for stand-ins while the right tile is drawn. */
-    fun peek(z: Int, x: Int, y: Int): Bitmap? = tiles.get(Key(z, x, y))?.takeIf { it !== none }
+    fun peek(z: Int, x: Int, y: Int): Bitmap? = tiles.get(Key(z, x, y))?.takeIf { it !== none }?.bitmap
+
+    /** Labels of the tile if it's ready. */
+    fun labels(z: Int, x: Int, y: Int): List<MapLabel> = tiles.get(Key(z, x, y))?.labels.orEmpty()
 
     /** The tile if it's ready; otherwise null, and it's queued. */
     fun get(z: Int, x: Int, y: Int): Bitmap? {
         val key = Key(z, x, y)
-        tiles.get(key)?.let { return it.takeIf { it !== none } }
+        tiles.get(key)?.let { return it.takeIf { it !== none }?.bitmap }
         synchronized(lock) {
             queue.remove(key)
             queue.addLast(key)
@@ -51,8 +54,8 @@ class TileCache(private val renderer: TileRenderer, capacity: Int = 24) {
         while (true) {
             val key = synchronized(lock) { queue.removeLastOrNull() ?: run { working = false; return } }
             if (tiles.get(key) != null) continue
-            val bitmap = runCatching { renderer.render(key.z, key.x, key.y) }.getOrNull()
-            tiles.put(key, bitmap ?: none)
+            val tile = runCatching { renderer.render(key.z, key.x, key.y) }.getOrNull()
+            tiles.put(key, tile ?: none)
             _version.value++
         }
     }
