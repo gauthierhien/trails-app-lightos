@@ -65,7 +65,7 @@ class ElevationSeries(profile: TrackProfile, reversed: Boolean) {
 
 /**
  * The whole track's elevation, walked direction left to right, with the altitude range and the
- * distance. [walkedM], when known, marks the walker on the curve and darkens what's left behind.
+ * distance. [walkedM], when known, marks the walker on the curve.
  */
 @Composable
 fun ProfileView(profile: TrackProfile, reversed: Boolean, walkedM: Double?, modifier: Modifier = Modifier) {
@@ -94,14 +94,10 @@ fun ProfileView(profile: TrackProfile, reversed: Boolean, walkedM: Double?, modi
                 lineTo(sx(series.x.last()), h); lineTo(sx(series.x.first()), h); close()
             }
             drawPath(area, Color(0xFF2A2A2A))
-            // Baseline and top line of the range.
-            drawLine(Color(0xFF555555), Offset(0f, h), Offset(w, h), 2f)
-            drawLine(Color(0xFF555555), Offset(0f, 0f), Offset(w, 0f), 2f)
             drawPath(line, content, style = Stroke(5f, cap = StrokeCap.Round, join = StrokeJoin.Round))
             if (walkedM != null) {
                 val d = walkedM.coerceIn(0.0, series.distanceM)
                 val p = Offset(sx(d), sy(series.at(d)))
-                drawLine(Color(0xFF888888), Offset(p.x, 0f), Offset(p.x, h), 2f)
                 drawCircle(background, 22f, p)
                 drawCircle(content, 16f, p)
             }
