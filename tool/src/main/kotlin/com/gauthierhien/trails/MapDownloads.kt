@@ -86,6 +86,12 @@ object MapDownloads {
     suspend fun removeMap(store: TrackStore, filesDir: File, trackId: String) =
         retainTilesOf(store, filesDir, store.tracks.value.map { it.id }.filter { it != trackId })
 
+    /** Deletes every downloaded map. They can be downloaded again from each track. */
+    suspend fun clearAll(filesDir: File) {
+        tileMutex.withLock { withContext(Dispatchers.IO) { storage(filesDir).retainOnly(emptySet()) } }
+        com.gauthierhien.trails.render.MapTiles.reset()
+    }
+
     /** After tracks were deleted: keeps only the tiles the remaining tracks use. */
     suspend fun prune(store: TrackStore, filesDir: File) =
         retainTilesOf(store, filesDir, store.tracks.value.filter { it.error == null }.map { it.id })

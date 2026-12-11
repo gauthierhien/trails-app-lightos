@@ -72,14 +72,17 @@ class TrackListScreen(sealedActivity: SealedLightActivity) :
                 LightScrollView(Modifier.weight(1f).padding(horizontal = 1f.gridUnitsAsDp())) {
                     tracks.forEach { TrackRow(it) }
                 }
-                LightBottomBar(
-                    listOf(
-                        LightBarButton.LightIcon(LightIcons.MAP, onClick = {
-                            navigateTo({ MapScreen(it, trackId = null) })
-                        }),
-                    ),
-                )
             }
+            LightBottomBar(
+                buildList {
+                    if (tracks.isNotEmpty()) add(LightBarButton.LightIcon(LightIcons.MAP, onClick = {
+                        navigateTo({ MapScreen(it, trackId = null) })
+                    }))
+                    add(LightBarButton.LightIcon(LightIcons.SETTINGS, contentDescription = "Settings", onClick = {
+                        navigateTo({ SettingsScreen(it) })
+                    }))
+                },
+            )
         }
     }
 

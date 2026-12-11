@@ -4,7 +4,6 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
-import android.graphics.RectF
 import android.util.LruCache
 import com.gauthierhien.trails.corridor.TileKey
 import com.gauthierhien.trails.corridor.TileStorage
@@ -14,6 +13,18 @@ import com.gauthierhien.trails.mvt.MvtFeature
 import com.gauthierhien.trails.mvt.MvtTile
 
 /**
+ * A name to draw over the map, at world position ([wx], [wy]) plus [dyPx] screen pixels.
+ * Labels are placed over the whole view, not per tile, so they're never cut at tile edges;
+ * lower [priority] is placed first and wins collisions.
+ */
+class MapLabel(
+    val text: String, val wx: Double, val wy: Double, val dyPx: Float,
+    val sizePx: Float, val bold: Boolean, val priority: Int,
+)
+
+class RenderedTile(val bitmap: Bitmap, val labels: List<MapLabel>)
+
+/**
  * Draws one display tile (512 px) from the downloaded vector tiles. A display tile above the data
  * zoom is a magnified part of its data tile (z14 shown at z17 is 1/8 of it).
  */
@@ -21,7 +32,7 @@ class TileRenderer(private val storage: TileStorage, val style: MapStyle, privat
     private val decoded = LruCache<TileKey, MvtTile>(6)
 
     /** Null when there's no data for this tile (not downloaded, or below the map zooms). */
-    fun render(z: Int, x: Int, y: Int): Bitmap? {
+    fun render(z: Int, x: Int, y: Int): RenderedTile? {
         val dz = Mercator.dataZoom(z)
         if (dz < 0) return null
         val shift = z - dz
@@ -40,8 +51,9 @@ class TileRenderer(private val storage: TileStorage, val style: MapStyle, privat
         // Clip the canvas, not the geometry: clipped water polygons would outline the tile edge.
         canvas.clipRect(0f, 0f, px.toFloat(), px.toFloat())
         drawContours(canvas, z, x, y)
-        Drawing(canvas, tile, z, scale, subX, subY).draw()
-        return bitmap
+        val drawing = Drawing(canvas, tile, z, x, y, scale, subX, subY)
+        drawing.draw()
+        return RenderedTile(bitmap, drawing.labels)
     }
 
     /**
@@ -77,10 +89,11 @@ class TileRenderer(private val storage: TileStorage, val style: MapStyle, privat
     }
 
     private inner class Drawing(
-        val canvas: Canvas, val tile: MvtTile, val z: Int, val scale: Int, val subX: Int, val subY: Int,
+        val canvas: Canvas, val tile: MvtTile, val z: Int, val x: Int, val y: Int,
+        val scale: Int, val subX: Int, val subY: Int,
     ) {
         private val px = Mercator.TILE_PX.toFloat()
-        private val labels = ArrayList<RectF>()
+        val labels = ArrayList<MapLabel>()
         /** Line widths grow with the display zoom; z14 is the reference. */
         private val zf = when {
             z <= 10 -> 0.5f
@@ -177,7 +190,7 @@ class TileRenderer(private val storage: TileStorage, val style: MapStyle, privat
                 val rank = placeRank(f.string("class"))
                 if (rank > minRank) continue
                 val name = f.string("name") ?: continue
-                label(name, x, y, size = if (rank <= 2) 30f else 26f, bold = rank <= 1)
+                label(name, x, y, 0f, size = if (rank <= 2) 30f else 26f, bold = rank <= 1, priority = rank)
             }
         }
 
@@ -200,20 +213,13 @@ class TileRenderer(private val storage: TileStorage, val style: MapStyle, privat
                 val name = f.string("name")
                 val ele = f.number("ele")?.toInt()
                 val text = listOfNotNull(name, ele?.let { "$it m" }).joinToString(" ")
-                if (text.isNotEmpty()) label(text, x, y + 34f, size = 24f, bold = false)
+                if (text.isNotEmpty()) label(text, x, y, 34f, size = 24f, bold = false, priority = 5)
             }
         }
 
-        private fun label(text: String, x: Float, y: Float, size: Float, bold: Boolean) {
-            val fill = style.text(size, bold)
-            val w = fill.measureText(text)
-            val box = RectF(x - w / 2 - 4, y - size, x + w / 2 + 4, y + size * 0.3f)
-            // A label crossing the tile edge would be cut by the neighbour tile: skip it.
-            if (box.left < 0 || box.top < 0 || box.right > px || box.bottom > px) return
-            if (labels.any { RectF.intersects(it, box) }) return
-            labels.add(box)
-            canvas.drawText(text, x, y, style.text(size, bold, halo = true))
-            canvas.drawText(text, x, y, fill)
+        private fun label(text: String, tx: Float, ty: Float, dy: Float, size: Float, bold: Boolean, priority: Int) {
+            val n = (1 shl z).toDouble()
+            labels.add(MapLabel(text, (x + tx / px) / n, (y + ty / px) / n, dy, size, bold, priority))
         }
     }
 }

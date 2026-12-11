@@ -114,7 +114,7 @@ class FollowScreen(sealedActivity: SealedLightActivity, private val trackId: Str
         var following by remember { mutableStateOf(true) }
         // Tapping the stats line switches between the map and the elevation profile; GPS keeps running.
         var showProfile by remember { mutableStateOf(false) }
-        var keepOn by remember { mutableStateOf(keepScreenOnChoice) }
+        val keepOn = remember { TrailsSettings(lightContext.filesDir).keepScreenOn }
         // Ticks so the marker turns hollow when fixes stop coming.
         var now by remember { mutableStateOf(System.currentTimeMillis()) }
         LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(5_000) } }
@@ -167,7 +167,7 @@ class FollowScreen(sealedActivity: SealedLightActivity, private val trackId: Str
                     )
                 }
                 if (!showProfile) LightText(
-                    "© OpenStreetMap · OpenFreeMap · OpenMapTiles",
+                    MAP_CREDIT,
                     LightTextVariant.Superfine,
                     lighten = true,
                     modifier = Modifier.align(Alignment.BottomStart).padding(horizontal = 0.5f.gridUnitsAsDp()),
@@ -197,12 +197,11 @@ class FollowScreen(sealedActivity: SealedLightActivity, private val trackId: Str
                 else -> null
             }
             LightText(
-                status ?: "Keep screen on: ${if (keepOn) "ON" else "OFF"}",
+                status ?: "",
                 LightTextVariant.Superfine,
                 lighten = true,
                 align = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().padding(vertical = 0.5f.gridUnitsAsDp())
-                    .lightClickable { keepOn = !keepOn; keepScreenOnChoice = keepOn },
+                modifier = Modifier.fillMaxWidth().padding(vertical = 0.5f.gridUnitsAsDp()),
             )
             LightBottomBar(
                 if (access == Access.Missing) {
@@ -222,7 +221,5 @@ class FollowScreen(sealedActivity: SealedLightActivity, private val trackId: Str
 
     companion object {
         const val FOLLOW_ZOOM = 15.5
-        /** Off by default; kept for the rest of the session once switched on. */
-        private var keepScreenOnChoice = false
     }
 }

@@ -13,6 +13,17 @@ object MapTiles {
         dem ?: DemSource(MapDownloads.storage(filesDir)).also { dem = it }
     }
 
+    /** Bytes of downloaded maps on the phone. */
+    fun storedBytes(filesDir: File): Long =
+        MapDownloads.storage(filesDir).root.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+
+    /** Forgets drawn tiles and relief, after the maps were deleted. */
+    fun reset() = synchronized(this) {
+        cache?.close()
+        cache = null
+        dem = null
+    }
+
     fun cache(filesDir: File): TileCache = cache ?: synchronized(this) {
         cache ?: TileCache(TileRenderer(MapDownloads.storage(filesDir), MapStyle(dark = true), dem(filesDir)))
             .also { cache = it }

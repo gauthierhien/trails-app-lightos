@@ -39,7 +39,14 @@ class MapStyle(val dark: Boolean) {
 
     fun fill(color: Int) = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; this.color = color }
 
-    fun text(sizePx: Float, bold: Boolean = false, halo: Boolean = false) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    private val textPaints = HashMap<Triple<Float, Boolean, Boolean>, Paint>()
+
+    /** Text paints are kept: labels are placed again on every frame. Don't modify the result. */
+    fun text(sizePx: Float, bold: Boolean = false, halo: Boolean = false): Paint = synchronized(textPaints) {
+        textPaints.getOrPut(Triple(sizePx, bold, halo)) { newText(sizePx, bold, halo) }
+    }
+
+    private fun newText(sizePx: Float, bold: Boolean, halo: Boolean) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textSize = sizePx
         typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
         textAlign = Paint.Align.CENTER
