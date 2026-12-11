@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.text.style.TextAlign
 import com.gauthierhien.trails.follow.FollowMemory
+import com.gauthierhien.trails.follow.Fix
 import com.gauthierhien.trails.follow.LocationFeed
 import com.gauthierhien.trails.follow.Snap
 import com.gauthierhien.trails.follow.Snapper
@@ -115,9 +116,19 @@ class FollowScreen(sealedActivity: SealedLightActivity, private val trackId: Str
         // Tapping the stats line switches between the map and the elevation profile; GPS keeps running.
         var showProfile by remember { mutableStateOf(false) }
         val keepOn = remember { TrailsSettings(lightContext.filesDir).keepScreenOn }
-        // Ticks so the marker turns hollow when fixes stop coming.
+        // Wakes only when the fix's state can change: the moment a fresh fix goes stale, then
+        // to age the "GPS fix 40s old" text. A steady stream of fixes never needs it.
         var now by remember { mutableStateOf(System.currentTimeMillis()) }
-        LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(5_000) } }
+        LaunchedEffect(fix) {
+            now = System.currentTimeMillis()
+            val f = fix ?: return@LaunchedEffect
+            val staleAt = f.timeMs + Fix.MAX_AGE_MS + 1
+            if (staleAt > now) delay(staleAt - now)
+            while (true) {
+                now = System.currentTimeMillis()
+                delay(if (now - f.timeMs < 120_000) 5_000 else 60_000)
+            }
+        }
         val launcher = rememberPermissionRequestLauncher(Manifest.permission.ACCESS_FINE_LOCATION)
 
         val usable = fix?.isUsable(now) == true

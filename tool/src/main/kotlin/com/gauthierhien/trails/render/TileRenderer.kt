@@ -39,7 +39,13 @@ class TileRenderer(private val storage: TileStorage, val style: MapStyle, privat
         val key = TileKey(TileKey.Kind.Vector, dz, x shr shift, y shr shift)
         val tile = decoded.get(key) ?: run {
             val bytes = storage.read(key) ?: return null
-            MvtTile.decode(bytes).also { decoded.put(key, it) }
+            val tile = runCatching { MvtTile.decode(bytes) }.getOrNull()
+            if (tile == null) {
+                // Damaged on disk: forget it, so the map shows as incomplete and can be fixed.
+                storage.delete(key)
+                return null
+            }
+            tile.also { decoded.put(key, it) }
         }
         val px = Mercator.TILE_PX
         val bitmap = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)

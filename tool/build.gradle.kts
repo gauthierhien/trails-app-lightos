@@ -54,6 +54,14 @@ android {
         }
     }
 
+    // The SDK's UI module brings ML Kit for its QR scanner (LightCodeScanner), which Trails never
+    // shows: its native library and models are 20 MB of the APK. Calling LightCodeScanner would
+    // fail without them.
+    packaging {
+        jniLibs { excludes += "**/libbarhopper_v3.so" }
+    }
+    androidResources { ignoreAssetsPatterns += "!mlkit_barcode_models" }
+
     lint {
         warningsAsErrors = false
         error += "RestrictedApi"

@@ -22,6 +22,9 @@ class TileStorage(val root: File) {
         }
     }
 
+    /** Removes a stored tile found unreadable, so the next download fetches it again. */
+    fun delete(key: TileKey) { file(key).delete() }
+
     fun read(key: TileKey): ByteArray? = file(key).takeIf { it.exists() }?.readBytes()
 
     fun bytes(keys: Collection<TileKey>): Long = keys.sumOf { file(it).length() }
