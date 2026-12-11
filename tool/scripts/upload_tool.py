@@ -30,6 +30,8 @@ def last_update(base, key):
 
 
 base, keyfile = sys.argv[1].rstrip("/"), sys.argv[2]
+if len(sys.argv) > 3:
+    APK = sys.argv[3]  # e.g. tool/build/outputs/apk/release/tool-release.apk
 key = bytes.fromhex(open(keyfile).read().strip())
 before = last_update(base, key)
 name = f"{PKG}.apk"
