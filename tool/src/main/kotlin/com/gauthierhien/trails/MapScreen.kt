@@ -24,6 +24,7 @@ import kotlinx.coroutines.launch
 import androidx.compose.ui.text.style.TextAlign
 import com.gauthierhien.trails.render.MapTiles
 import com.gauthierhien.trails.render.MapView
+import com.gauthierhien.trails.render.ProfileView
 import com.gauthierhien.trails.render.MapViewState
 import com.gauthierhien.trails.render.TrackOverlay
 import com.gauthierhien.trails.store.TrackStore
@@ -40,6 +41,7 @@ import com.thelightphone.sdk.ui.LightThemeTokens
 import com.thelightphone.sdk.ui.LightTopBar
 import com.thelightphone.sdk.ui.LightTopBarCenter
 import com.thelightphone.sdk.ui.gridUnitsAsDp
+import com.thelightphone.sdk.ui.lightClickable
 import kotlin.math.min
 
 /**
@@ -80,6 +82,8 @@ class MapScreen(sealedActivity: SealedLightActivity, private val trackId: String
         LaunchedEffect(entry, trackId) { if (trackId != null && entry == null && tracks.isNotEmpty()) goBack() }
 
         val scope = rememberCoroutineScope()
+        // Tapping the stats line switches between the map and the elevation profile.
+        var showProfile by remember { mutableStateOf(false) }
         TrailsScaffold {
             LightTopBar(
                 leftButton = LightBarButton.LightIcon(LightIcons.BACK, onClick = { goBack() }),
@@ -95,7 +99,10 @@ class MapScreen(sealedActivity: SealedLightActivity, private val trackId: String
                     profiles?.let { TrackShapes(it) }
                 }
             } else {
-                Box(Modifier.fillMaxWidth().weight(1f)) {
+                val profile = profiles?.firstOrNull()
+                if (showProfile && profile != null) {
+                    ProfileView(profile, entry?.reversed == true, null, Modifier.fillMaxWidth().weight(1f))
+                } else Box(Modifier.fillMaxWidth().weight(1f)) {
                     val overlay = remember(profiles, entry?.reversed) { profiles?.firstOrNull()?.let { TrackOverlay(it, entry?.reversed == true) } }
                     if (overlay != null) MapView(mapState, tileCache, overlay, Modifier.fillMaxSize())
                     LightText(
@@ -111,7 +118,8 @@ class MapScreen(sealedActivity: SealedLightActivity, private val trackId: String
                     Format.summary(entry.distanceM, entry.walkedGainM, entry.hasElevation, entry.walkedDurationS, entry.elevationEstimated),
                     LightTextVariant.Copy,
                     align = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 1f.gridUnitsAsDp()),
+                    modifier = Modifier.fillMaxWidth().lightClickable { showProfile = !showProfile }
+                        .padding(vertical = 1f.gridUnitsAsDp()),
                 )
                 LightBottomBar(
                     listOf(

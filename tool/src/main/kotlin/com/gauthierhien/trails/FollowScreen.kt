@@ -25,6 +25,7 @@ import com.gauthierhien.trails.follow.remaining
 import com.gauthierhien.trails.render.MapMarker
 import com.gauthierhien.trails.render.MapTiles
 import com.gauthierhien.trails.render.MapView
+import com.gauthierhien.trails.render.ProfileView
 import com.gauthierhien.trails.render.MapViewState
 import com.gauthierhien.trails.render.Mercator
 import com.gauthierhien.trails.render.TrackOverlay
@@ -111,6 +112,8 @@ class FollowScreen(sealedActivity: SealedLightActivity, private val trackId: Str
         val fix by feed.fix.collectAsState()
         var snap by remember { mutableStateOf<Snap?>(null) }
         var following by remember { mutableStateOf(true) }
+        // Tapping the stats line switches between the map and the elevation profile; GPS keeps running.
+        var showProfile by remember { mutableStateOf(false) }
         var keepOn by remember { mutableStateOf(keepScreenOnChoice) }
         // Ticks so the marker turns hollow when fixes stop coming.
         var now by remember { mutableStateOf(System.currentTimeMillis()) }
@@ -151,7 +154,11 @@ class FollowScreen(sealedActivity: SealedLightActivity, private val trackId: Str
                 center = LightTopBarCenter.Text(entry?.name ?: ""),
             )
             Box(Modifier.fillMaxWidth().weight(1f).then(if (keepOn) Modifier.keepScreenOn() else Modifier)) {
-                if (overlay != null) {
+                val pr = profile
+                if (showProfile && pr != null) {
+                    val walked = snap?.takeIf { it.offTrackM <= Snapper.OFF_TRACK_M }?.let { snapper?.walked(it.alongM) }
+                    ProfileView(pr, reversed, walked, Modifier.fillMaxSize())
+                } else if (overlay != null) {
                     MapView(
                         mapState, MapTiles.cache(lightContext.filesDir), overlay, Modifier.fillMaxSize(),
                         marker = fix?.let { MapMarker(Mercator.x(it.lon), Mercator.y(it.lat), usable) },
@@ -159,7 +166,7 @@ class FollowScreen(sealedActivity: SealedLightActivity, private val trackId: Str
                         onUserMove = { following = false },
                     )
                 }
-                LightText(
+                if (!showProfile) LightText(
                     "© OpenStreetMap · OpenFreeMap · OpenMapTiles",
                     LightTextVariant.Superfine,
                     lighten = true,
@@ -181,7 +188,8 @@ class FollowScreen(sealedActivity: SealedLightActivity, private val trackId: Str
                 line,
                 LightTextVariant.Copy,
                 align = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().padding(top = 1f.gridUnitsAsDp()),
+                modifier = Modifier.fillMaxWidth().lightClickable { showProfile = !showProfile }
+                    .padding(top = 1f.gridUnitsAsDp()),
             )
             val status = when {
                 access == Access.Missing -> null
