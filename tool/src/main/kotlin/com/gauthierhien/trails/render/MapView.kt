@@ -103,8 +103,21 @@ class MapViewState {
     }
 }
 
+/** The walker's position in world units; [usable] false for an old or rough fix, drawn hollow. */
+data class MapMarker(val x: Double, val y: Double, val usable: Boolean)
+
 @Composable
-fun MapView(state: MapViewState, cache: TileCache?, track: TrackOverlay?, modifier: Modifier = Modifier) {
+fun MapView(
+    state: MapViewState,
+    cache: TileCache?,
+    track: TrackOverlay?,
+    modifier: Modifier = Modifier,
+    marker: MapMarker? = null,
+    /** Pinch zooms around the view's centre (Follow keeps the position there) instead of the fingers. */
+    zoomAroundCenter: Boolean = false,
+    /** Called when the user drags the map with one finger (Follow then stops following the position). */
+    onUserMove: () -> Unit = {},
+) {
     val version by (cache?.version ?: noTiles).collectAsState()
     val bg = Color(cache?.style?.background ?: android.graphics.Color.BLACK)
     val trackColor = Color(cache?.style?.track ?: android.graphics.Color.WHITE)
@@ -118,8 +131,15 @@ fun MapView(state: MapViewState, cache: TileCache?, track: TrackOverlay?, modifi
                     val event = awaitPointerEvent()
                     val pan = event.calculatePan()
                     val factor = event.calculateZoom()
-                    if (pan != Offset.Zero) state.panBy(pan.x, pan.y)
-                    if (factor != 1f) state.zoomAround(factor, event.calculateCentroid(), size.width, size.height)
+                    val pinching = event.changes.count { it.pressed } > 1
+                    if (pan != Offset.Zero && !(pinching && zoomAroundCenter)) {
+                        state.panBy(pan.x, pan.y)
+                        if (!pinching) onUserMove()
+                    }
+                    if (factor != 1f) {
+                        val focus = if (zoomAroundCenter) Offset(size.width / 2f, size.height / 2f) else event.calculateCentroid()
+                        state.zoomAround(factor, focus, size.width, size.height)
+                    }
                     event.changes.forEach { if (it.positionChanged()) it.consume() }
                 } while (event.changes.any { it.pressed })
             }
@@ -158,6 +178,16 @@ fun MapView(state: MapViewState, cache: TileCache?, track: TrackOverlay?, modifi
             val s0 = if (track.reversed) track.x.size - 1 else 0
             drawCircle(casingColor, 16f, Offset(sx(track.x[s0]), sy(track.y[s0])))
             drawCircle(trackColor, 11f, Offset(sx(track.x[s0]), sy(track.y[s0])), style = Stroke(6f))
+        }
+
+        if (marker != null) {
+            val p = Offset(sx(marker.x), sy(marker.y))
+            drawCircle(casingColor, 26f, p)
+            if (marker.usable) {
+                drawCircle(trackColor, 20f, p)
+            } else {
+                drawCircle(trackColor, 17f, p, style = Stroke(6f))
+            }
         }
     }
 }

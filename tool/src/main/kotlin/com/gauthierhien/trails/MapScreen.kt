@@ -22,12 +22,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import androidx.compose.ui.text.style.TextAlign
-import com.gauthierhien.trails.dem.DemSource
-import com.gauthierhien.trails.render.MapStyle
+import com.gauthierhien.trails.render.MapTiles
 import com.gauthierhien.trails.render.MapView
 import com.gauthierhien.trails.render.MapViewState
-import com.gauthierhien.trails.render.TileCache
-import com.gauthierhien.trails.render.TileRenderer
 import com.gauthierhien.trails.render.TrackOverlay
 import com.gauthierhien.trails.store.TrackStore
 import com.gauthierhien.trails.track.Geo
@@ -56,10 +53,8 @@ class MapScreen(sealedActivity: SealedLightActivity, private val trackId: String
     private val shown = mutableIntStateOf(0)
 
     private val mapState = MapViewState()
-    private val dem by lazy { DemSource(MapDownloads.storage(lightContext.filesDir)) }
-    private val tileCache by lazy {
-        TileCache(TileRenderer(MapDownloads.storage(lightContext.filesDir), MapStyle(dark = true), dem))
-    }
+    private val dem by lazy { MapTiles.dem(lightContext.filesDir) }
+    private val tileCache by lazy { MapTiles.cache(lightContext.filesDir) }
 
     override fun willShow() {
         shown.intValue++
@@ -120,6 +115,7 @@ class MapScreen(sealedActivity: SealedLightActivity, private val trackId: String
                 )
                 LightBottomBar(
                     listOf(
+                        LightBarButton.Text("FOLLOW", onClick = { navigateTo({ FollowScreen(it, entry.id) }) }),
                         LightBarButton.LightIcon(
                             if (mapReady) LightIcons.DOWNLOADED_ARROW else LightIcons.DOWNLOAD_ARROW,
                             onClick = { navigateTo({ DownloadScreen(it, entry.id) }) },

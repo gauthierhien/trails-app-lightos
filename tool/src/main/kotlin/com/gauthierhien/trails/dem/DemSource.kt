@@ -47,8 +47,9 @@ class DemSource(private val storage: TileStorage) {
     fun contours(x: Int, y: Int, interval: Int): List<Contour>? {
         val k = key(x, y) to interval
         contours.get(k)?.let { return it }
-        val g = grid(x, y) ?: return null
-        return Contours.of(g, interval).also { contours.put(k, it) }
+        val center = pixelsOf(x, y) ?: return null
+        val wide = Terrarium.values(center, { dx, dy -> pixelsOf(x + dx, y + dy) }, 2)
+        return Contours.ofWide(wide, interval).also { contours.put(k, it) }
     }
 
     /** Elevation at a point, or null when its relief tile isn't downloaded. */

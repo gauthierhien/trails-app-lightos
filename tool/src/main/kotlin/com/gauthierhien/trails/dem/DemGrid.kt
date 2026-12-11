@@ -46,15 +46,22 @@ object Terrarium {
      * the pixels of the tile at offset (dx, dy), or null when it isn't there, in which case the
      * tile's own edge is repeated.
      */
-    fun grid(center: IntArray, neighbour: (dx: Int, dy: Int) -> IntArray?): DemGrid {
+    fun grid(center: IntArray, neighbour: (dx: Int, dy: Int) -> IntArray?): DemGrid =
+        DemGrid(values(center, neighbour, 1))
+
+    /**
+     * Elevations of the tile with a [border] of pixels from its neighbours on every side:
+     * (SIZE + 2 * border)² values, cell (gx, gy) being tile pixel (gx - border, gy - border).
+     */
+    fun values(center: IntArray, neighbour: (dx: Int, dy: Int) -> IntArray?, border: Int): FloatArray {
         val n = DemGrid.SIZE
-        val s = DemGrid.STRIDE
+        val s = n + 2 * border
         val out = FloatArray(s * s)
         val cache = HashMap<Long, IntArray?>()
         fun tile(dx: Int, dy: Int): IntArray? =
             if (dx == 0 && dy == 0) center else cache.getOrPut(dx * 8L + dy) { neighbour(dx, dy) }
         for (gy in 0 until s) for (gx in 0 until s) {
-            val px = gx - 1; val py = gy - 1
+            val px = gx - border; val py = gy - border
             val dx = if (px < 0) -1 else if (px >= n) 1 else 0
             val dy = if (py < 0) -1 else if (py >= n) 1 else 0
             val t = tile(dx, dy)
@@ -64,6 +71,6 @@ object Terrarium {
                 elevation(center[py.coerceIn(0, n - 1) * n + px.coerceIn(0, n - 1)])
             }
         }
-        return DemGrid(out)
+        return out
     }
 }

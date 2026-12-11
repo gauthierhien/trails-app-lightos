@@ -21,6 +21,20 @@ object Contours {
     fun of(grid: DemGrid, interval: Int): List<Contour> =
         trace(smooth(grid.values, DemGrid.STRIDE, DemGrid.STRIDE), DemGrid.STRIDE, DemGrid.STRIDE, interval)
 
+    /**
+     * Contours of a relief tile given with a 2-pixel border ([Terrarium.values]): smoothed with
+     * real neighbour pixels, then traced on the usual 1-pixel-border grid, so lines meet exactly
+     * at tile edges. Clamped smoothing at the edge shifted lines by up to a contour on steep slopes.
+     */
+    fun ofWide(wide: FloatArray, interval: Int): List<Contour> {
+        val w = DemGrid.STRIDE + 2
+        require(wide.size == w * w)
+        val smoothed = smooth(wide, w, w)
+        val s = DemGrid.STRIDE
+        val inner = FloatArray(s * s) { smoothed[(it / s + 1) * w + it % s + 1] }
+        return trace(inner, s, s, interval)
+    }
+
     /** 3x3 box blur, edges clamped: takes the 30 m model's stair steps out of the lines. */
     fun smooth(v: FloatArray, w: Int, h: Int): FloatArray {
         val out = FloatArray(v.size)

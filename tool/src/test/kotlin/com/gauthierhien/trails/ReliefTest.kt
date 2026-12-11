@@ -160,4 +160,28 @@ class ReliefTest {
         }
         return out
     }
+
+    @Test
+    fun `contours of neighbouring tiles meet at their shared edge`() {
+        val n = DemGrid.SIZE
+        // A bumpy surface spanning two tiles side by side, steep enough for lines every pixel.
+        fun h(x: Int, y: Int) = 1500.0 + 40 * x + 300 * kotlin.math.sin(x / 7.0) * kotlin.math.cos(y / 11.0)
+        fun tile(ox: Int) = IntArray(n * n) {
+            val e = h(ox + it % n, it / n) + 32768
+            val r = (e / 256).toInt(); val g = (e - r * 256).toInt(); val b = ((e - r * 256 - g) * 256).toInt()
+            (0xff shl 24) or (r shl 16) or (g shl 8) or b
+        }
+        val a = tile(0); val b = tile(n)
+        val la = com.gauthierhien.trails.dem.Contours.ofWide(Terrarium.values(a, { dx, dy -> if (dx == 1 && dy == 0) b else null }, 2), 20)
+        val lb = com.gauthierhien.trails.dem.Contours.ofWide(Terrarium.values(b, { dx, dy -> if (dx == -1 && dy == 0) a else null }, 2), 20)
+        // Crossings on A's grid column 257 (pixel 256) are B's column 1 (pixel 0).
+        fun onColumn(lines: List<com.gauthierhien.trails.dem.Contour>, col: Float) = lines.flatMap { c ->
+            (0 until c.points.size / 2).map { c.points[it * 2] to c.points[it * 2 + 1] }
+                .filter { it.first == col && it.second in 6f..250f }.map { c.level to it.second }
+        }.sortedWith(compareBy({ it.first }, { it.second }))
+        val ea = onColumn(la, 257f); val eb = onColumn(lb, 1f)
+        assertTrue(ea.size > 20)
+        assertEquals(ea.size, eb.size)
+        ea.zip(eb).forEach { (p, q) -> assertEquals(p.first, q.first); assertEquals(p.second, q.second, 1e-3f) }
+    }
 }
