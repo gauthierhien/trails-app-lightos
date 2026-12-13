@@ -47,6 +47,7 @@ class CorridorDownloader(
     private val maxTiles: Int = TileSources.MAX_TILES_PER_RUN,
     private val maxBytes: Long = TileSources.MAX_BYTES_PER_RUN,
     private val parallel: Int = TileSources.PARALLEL_REQUESTS,
+    private val validate: (TileKey, ByteArray) -> Boolean = TileCheck::looksValid,
 ) {
     suspend fun run(plan: CorridorPlan, onProgress: (DownloadProgress) -> Unit = {}): DownloadOutcome =
         tileMutex.withLock {
@@ -85,9 +86,11 @@ class CorridorDownloader(
                     try {
                         val template = if (tile.key.kind == TileKey.Kind.Vector) vectorTemplate!! else TileSources.TERRAIN_TEMPLATE
                         when (val r = fetcher.fetch(TileSources.url(template, tile.key))) {
-                            is FetchResult.Ok -> {
+                            is FetchResult.Ok -> if (validate(tile.key, r.bytes)) {
                                 storage.write(tile.key, r.bytes)
                                 bytes.addAndGet(r.bytes.size.toLong())
+                            } else {
+                                failure.compareAndSet(null, "Damaged tile from the map server")
                             }
                             FetchResult.Empty -> storage.write(tile.key, ByteArray(0))
                             is FetchResult.Failed -> failure.compareAndSet(null, r.reason)

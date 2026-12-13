@@ -24,8 +24,13 @@ class DemSource(private val storage: TileStorage) {
             inPreferredConfig = Bitmap.Config.ARGB_8888
             inPremultiplied = false
         }
-        val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) ?: return null
-        if (bmp.width != DemGrid.SIZE || bmp.height != DemGrid.SIZE) { bmp.recycle(); return null }
+        val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+        if (bmp == null || bmp.width != DemGrid.SIZE || bmp.height != DemGrid.SIZE) {
+            bmp?.recycle()
+            // Damaged on disk (an empty file is the server's "no data" and stays): forget it.
+            if (bytes.isNotEmpty()) storage.delete(key)
+            return null
+        }
         val out = IntArray(DemGrid.SIZE * DemGrid.SIZE)
         bmp.getPixels(out, 0, DemGrid.SIZE, 0, 0, DemGrid.SIZE, DemGrid.SIZE)
         bmp.recycle()

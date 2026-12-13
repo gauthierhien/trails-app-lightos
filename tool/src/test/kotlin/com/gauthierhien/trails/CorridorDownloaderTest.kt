@@ -4,6 +4,7 @@ import com.gauthierhien.trails.corridor.CorridorDownloader
 import com.gauthierhien.trails.corridor.CorridorPlan
 import com.gauthierhien.trails.corridor.DownloadOutcome
 import com.gauthierhien.trails.corridor.FetchResult
+import com.gauthierhien.trails.corridor.TileCheck
 import com.gauthierhien.trails.corridor.TileFetcher
 import com.gauthierhien.trails.corridor.TileKey
 import com.gauthierhien.trails.corridor.TileSources
@@ -19,6 +20,7 @@ import java.util.zip.GZIPOutputStream
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
@@ -41,6 +43,38 @@ class CorridorDownloaderTest {
     private val tileJson = gzip("""{"tiles":["https://tiles.example/v1/{z}/{x}/{y}.pbf"],"maxzoom":14}""".toByteArray())
 
     /** A fake server: counts requests per URL and concurrency, can fail or answer 404. */
+    /** Bytes that pass [TileCheck] as a whole PNG: signature, filler, IEND chunk. */
+    private fun fakePng(size: Int) = ByteArray(size).also {
+        byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A).copyInto(it)
+        "IEND".toByteArray().copyInto(it, size - 8)
+    }
+
+    @Test
+    fun `damaged tiles are not stored and the run says so`() = runBlocking {
+        val storage = TileStorage(Files.createTempDirectory("bad").toFile())
+        val server = object : TileFetcher {
+            override fun fetch(url: String): FetchResult =
+                if (url == TileSources.OPENFREEMAP_TILEJSON) FetchResult.Ok(tileJson)
+                else FetchResult.Ok(byteArrayOf(0x1f, 0x8b.toByte(), 8, 0, 1, 2, 3)) // a cut gzip / not a PNG
+        }
+        val outcome = CorridorDownloader(storage, server).run(plan)
+        assertIs<DownloadOutcome.Failed>(outcome)
+        assertTrue(plan.tiles.none { storage.has(it.key) })
+    }
+
+    @Test
+    fun `tile check accepts whole tiles and rejects cut ones`() {
+        val vec = TileKey(TileKey.Kind.Vector, 14, 1, 1)
+        val dem = TileKey(TileKey.Kind.Terrain, 12, 1, 1)
+        val gz = File("src/test/resources/tiles/omt-14-8505-5830.pbf.gz").readBytes()
+        assertTrue(TileCheck.looksValid(vec, gz))
+        assertFalse(TileCheck.looksValid(vec, gz.copyOf(gz.size / 2)))
+        assertTrue(TileCheck.looksValid(vec, ByteArray(0)))
+        assertTrue(TileCheck.looksValid(dem, fakePng(500)))
+        assertFalse(TileCheck.looksValid(dem, fakePng(500).copyOf(300)))
+        assertFalse(TileCheck.looksValid(dem, ByteArray(500)))
+    }
+
     private inner class FakeServer(
         var failAfter: Int = Int.MAX_VALUE,
         val emptyEvery: Int = 0,
@@ -61,7 +95,7 @@ class CorridorDownloaderTest {
                 val n = tilesServed.incrementAndGet()
                 if (n > failAfter) return FetchResult.Failed("java.net.SocketException: Network is unreachable")
                 if (emptyEvery > 0 && n % emptyEvery == 0) return FetchResult.Empty
-                return FetchResult.Ok(ByteArray(tileBytes))
+                return FetchResult.Ok(if ("terrarium" in url) fakePng(tileBytes) else ByteArray(tileBytes))
             } finally {
                 inFlight.decrementAndGet()
             }
