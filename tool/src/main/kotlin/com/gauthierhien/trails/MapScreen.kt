@@ -123,11 +123,11 @@ class MapScreen(sealedActivity: SealedLightActivity, private val trackId: String
                 )
                 LightBottomBar(
                     listOf(
-                        LightBarButton.Text("FOLLOW", onClick = { navigateTo({ FollowScreen(it, entry.id) }) }),
                         LightBarButton.LightIcon(
                             if (mapReady) LightIcons.DOWNLOADED_ARROW else LightIcons.DOWNLOAD_ARROW,
                             onClick = { navigateTo({ DownloadScreen(it, entry.id) }) },
                         ),
+                        LightBarButton.Text("FOLLOW", onClick = { navigateTo({ FollowScreen(it, entry.id) }) }),
                         LightBarButton.LightIcon(
                             LightIcons.REVERSE_ORDER,
                             contentDescription = "Reverse direction",
