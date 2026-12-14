@@ -4,7 +4,8 @@ GPX tracks on an offline topographic map, for the Light Phone III.
 
 - Add `.gpx` files from the Tool Manager on your computer. Trails lists them with distance, D+ and an estimated walking time.
 - **Overview** shows the whole track on a black and white topo map: paths, roads, water, contour lines, peaks, place names and the track's waypoints.
-- **Follow** centres the map on your position and shows the distance and D+ left. It works on loops and out-and-backs, and in reverse.
+- **Follow** centres the map on your position and shows the distance and D+ left. It works on loops and out-and-backs, and in reverse. Heading up turns the map with your walking direction, worked out from the GPS (the phone has no compass for tools).
+- Turn the map with two fingers, or drag two fingers up or down to tilt it and see towards the horizon. The compass button brings back north up and a flat map.
 - Tap the stats line to see the elevation profile, with your position on it in Follow.
 - Maps are downloaded once, on Wi-Fi, for a band of about 2 km around each track. After that everything works in airplane mode.
 - Settings: keep the screen on in Follow, see and clear stored maps.
