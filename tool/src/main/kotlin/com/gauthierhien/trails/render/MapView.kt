@@ -482,6 +482,8 @@ private fun DrawScope.drawAncestor(c: TileDraw, z: Int, tx: Int, ty: Int, d: Flo
         val ask = key in c.ancestors || (c.ancestors.size < MAX_ANCESTORS && c.ancestors.add(key))
         val a = (if (ask) c.cache.get(az, ax, ay) else c.cache.peek(az, ax, ay)) ?: return
         val side = a.width.toFloat() / (1 shl k)
+        // Blown up past a few times its size it's only a blur: rather leave the ground empty.
+        if (screenEdge(d) > side * MAX_STANDIN_SCALE) return
         val mask = (1 shl k) - 1
         blit(c, a, (tx and mask) * side, (ty and mask) * side, side, d)
         return
@@ -489,6 +491,16 @@ private fun DrawScope.drawAncestor(c: TileDraw, z: Int, tx: Int, ty: Int, d: Flo
 }
 
 private val DATA_ZOOMS = intArrayOf(11, 8)
+
+/** Longest edge of the screen quad [d], in pixels. */
+private fun screenEdge(d: FloatArray): Float {
+    var m = 0f
+    for (i in 0..3) {
+        val j = (i + 1) % 4
+        m = maxOf(m, kotlin.math.hypot(d[j * 2] - d[i * 2], d[j * 2 + 1] - d[i * 2 + 1]))
+    }
+    return m
+}
 
 /** Draws the square ([sx], [sy], [side]) of [bmp] onto the quad [dst] (corners: TL, TR, BL, BR). */
 private fun DrawScope.blit(c: TileDraw, bmp: Bitmap, sx: Float, sy: Float, side: Float, dst: FloatArray) {
@@ -536,6 +548,8 @@ private const val SEAM_GROW = 1.004f
 private const val LOD_BIAS = 1.6
 /** Coarse stand-in tiles asked for per frame, outside the corridor. */
 private const val MAX_ANCESTORS = 4
+/** Most a stand-in tile from a coarser zoom may be enlarged on screen. */
+private const val MAX_STANDIN_SCALE = 3f
 
 /**
  * Chevrons pointing the way the track is walked (loops need it most). They sit at fixed
