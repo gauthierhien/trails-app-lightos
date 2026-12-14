@@ -14,7 +14,7 @@ import kotlinx.coroutines.launch
  * Rendered display tiles, kept in memory (about 1 MB each). Tiles are drawn one at a time off the
  * main thread, newest request first, so panning shows what's on screen before what scrolled away.
  */
-class TileCache(private val renderer: TileRenderer, capacity: Int = 24) {
+class TileCache(private val renderer: TileRenderer, val capacity: Int = 40) {
     val style get() = renderer.style
     private data class Key(val z: Int, val x: Int, val y: Int)
 
@@ -32,6 +32,9 @@ class TileCache(private val renderer: TileRenderer, capacity: Int = 24) {
 
     /** The tile if it's ready, without queuing it: for stand-ins while the right tile is drawn. */
     fun peek(z: Int, x: Int, y: Int): Bitmap? = tiles.get(Key(z, x, y))?.takeIf { it !== none }?.bitmap
+
+    /** True once the tile is known to have no data (outside the downloaded corridor). */
+    fun isEmpty(z: Int, x: Int, y: Int): Boolean = tiles.get(Key(z, x, y)) === none
 
     /** Labels of the tile if it's ready. */
     fun labels(z: Int, x: Int, y: Int): List<MapLabel> = tiles.get(Key(z, x, y))?.labels.orEmpty()
