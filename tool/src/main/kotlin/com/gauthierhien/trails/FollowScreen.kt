@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.text.style.TextAlign
 import com.gauthierhien.trails.follow.FollowMemory
+import com.gauthierhien.trails.follow.Course
 import com.gauthierhien.trails.follow.Fix
 import com.gauthierhien.trails.follow.LocationFeed
 import com.gauthierhien.trails.follow.Snap
@@ -105,7 +106,7 @@ class FollowScreen(sealedActivity: SealedLightActivity, private val trackId: Str
         val entry = tracks.firstOrNull { it.id == trackId }
         val reversed = entry?.reversed == true
         var profile by remember { mutableStateOf<TrackProfile?>(null) }
-        LaunchedEffect(trackId) { profile = store.profile(trackId) }
+        LaunchedEffect(trackId) { profile = store.profile(trackId); profileCache = profile }
         val overlay = remember(profile, reversed) { profile?.let { TrackOverlay(it, reversed) } }
         val snapper = remember(profile, reversed) {
             profile?.let { Snapper(it, reversed, memory.along(trackId, reversed)) }
@@ -113,6 +114,9 @@ class FollowScreen(sealedActivity: SealedLightActivity, private val trackId: Str
         val fix by feed.fix.collectAsState()
         var snap by remember { mutableStateOf<Snap?>(null) }
         var following by remember { mutableStateOf(true) }
+        // Heading up: the map turns to the walking direction (from GPS movement; there's no compass).
+        var headingUp by remember { mutableStateOf(false) }
+        val course = remember { Course() }
         // Tapping the stats line switches between the map and the elevation profile; GPS keeps running.
         var showProfile by remember { mutableStateOf(false) }
         val keepOn = remember { TrailsSettings(lightContext.filesDir).keepScreenOn }
@@ -139,8 +143,13 @@ class FollowScreen(sealedActivity: SealedLightActivity, private val trackId: Str
             snap = s
             if (s.offTrackM <= Snapper.OFF_TRACK_M) memory.save(trackId, reversed, s.alongM)
         }
-        LaunchedEffect(fix, following) {
+        LaunchedEffect(fix, following, headingUp) {
             val f = fix ?: return@LaunchedEffect
+            if (f.isUsable(System.currentTimeMillis())) course.update(f.lat, f.lon)
+            if (headingUp) {
+                val b = course.bearing ?: snap?.let { trackBearing(it, reversed) }
+                if (b != null) mapState.bearing = b
+            }
             if (following) {
                 mapState.centerX = Mercator.x(f.lon)
                 mapState.centerY = Mercator.y(f.lat)
@@ -175,6 +184,9 @@ class FollowScreen(sealedActivity: SealedLightActivity, private val trackId: Str
                         marker = fix?.let { MapMarker(Mercator.x(it.lon), Mercator.y(it.lat), usable) },
                         zoomAroundCenter = following,
                         onUserMove = { following = false },
+                        onUserRotate = { headingUp = false },
+                        showCompass = headingUp,
+                        onCompass = { headingUp = false; mapState.northUp() },
                     )
                 }
                 if (!showProfile) LightText(
@@ -219,6 +231,18 @@ class FollowScreen(sealedActivity: SealedLightActivity, private val trackId: Str
                     listOf(LightBarButton.Text("ALLOW", onClick = { launcher?.launch() }))
                 } else {
                     listOf(
+                        LightBarButton.LightIcon(
+                            if (headingUp) LightIcons.DIRECTIONS_STRAIGHT else LightIcons.ROTATE,
+                            contentDescription = if (headingUp) "North up" else "Heading up",
+                            onClick = {
+                                headingUp = !headingUp
+                                if (headingUp) {
+                                    (course.bearing ?: snap?.let { trackBearing(it, reversed) })?.let { mapState.bearing = it }
+                                } else {
+                                    mapState.bearing = 0.0
+                                }
+                            },
+                        ),
                         LightBarButton.Text("OVERVIEW", onClick = { goBack() }),
                         LightBarButton.LightIcon(LightIcons.CROSSHAIR, contentDescription = "Follow my position", onClick = {
                             following = true
@@ -229,6 +253,16 @@ class FollowScreen(sealedActivity: SealedLightActivity, private val trackId: Str
             )
         }
     }
+
+    /** Direction of the track where the walker is, the way it's walked: the heading until GPS gives one. */
+    private fun trackBearing(snap: Snap, reversed: Boolean): Double? {
+        val p = profileCache ?: return null
+        val i = snap.index.coerceIn(0, p.size - 2)
+        val b = Course.bearing(p.lat[i], p.lon[i], p.lat[i + 1], p.lon[i + 1])
+        return if (reversed) b + Math.PI else b
+    }
+
+    private var profileCache: TrackProfile? = null
 
     companion object {
         const val FOLLOW_ZOOM = 15.5
