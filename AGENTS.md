@@ -2,6 +2,8 @@
 
 This repo is a clone of [lightphone/light-sdk](https://github.com/lightphone/light-sdk) (remote `upstream`). Trails lives only in `tool/` (`com.gauthierhien.trails`); everything else is the SDK and stays untouched so `git pull upstream main` keeps working. Always pass `-R gauthierhien/trails-app-lightos` to `gh` (plain `gh` resolves to upstream).
 
+`README.md` (with `screenshots/`) presents the tool and is ours: keep our version on upstream merges.
+
 Plan (v2, 2026-12-09): `~/.claude/plans/users-gauthier-claude-plans-l-buzzing-leaf-of-17e12e41-b7b5-4d36-83e6-476bb57b5be8.md`. It replaces the earlier `le-projet-countdowns-…` plan; where the two differ, v2 wins. Linear project: "Trails App LightOS" (one ticket per lot, GAU-543 to GAU-552, plus the LP3 spikes ticket).
 
 ## Build and test (command line, no Android Studio)
